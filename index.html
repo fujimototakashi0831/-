@@ -145,7 +145,6 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 <div class="toast" id="toast" hidden></div>
 <div class="bar" id="bar" hidden><div class="in"><button class="btn primary" id="barBtn"></button></div></div>
 
-<script src="https://accounts.google.com/gsi/client" async></script>
 <script src="config.js"></script>
 <script src="cloud.js"></script>
 <script>
@@ -566,7 +565,7 @@ function boot(){
     // Edits from other people that came back with the save: keep them, without redrawing mid-edit.
     onSynced:(rows,deleted)=>{DELETED=deleted;splitRows(rows);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
     onError:e=>console.error(e)
-  }).then(r=>{if(!r)return loginCard();cloudReady(r)}).catch(cloudFail);
+  }).then(r=>{if(!r)return loginCard();cloudReady(r)}).catch(e=>{if(/ログイン/.test(e.message||"")){loginCard();$("#gmsg").textContent=e.message}else cloudFail(e)});
 }
 boot();
 </script>

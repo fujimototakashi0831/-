@@ -1,4 +1,5 @@
-// Cloud mode: sign in with the company Google account (Google Identity Services)
+// Cloud mode: sign in with a Google account (OAuth 2.0 redirect, no popup: popups never come back
+// in an iPhone home-screen app)
 // and keep the shared company list in one Google Spreadsheet through the Sheets API.
 // One row per company: A = company id, B = name (for people looking at the sheet), C = JSON.
 // A row with id "meta:deleted" holds the ids that were deleted, so other devices do not bring them back.
@@ -10,8 +11,9 @@
   const SCOPE = "https://www.googleapis.com/auth/spreadsheets openid email profile";
   const API = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(C.spreadsheetId || "");
   const TAB = C.sheetName || "取引先";
-  const TOK = "torihiki-gtoken-v1";
-  let client = null, tok = null, user = { name: "", email: "" };
+  const TOK = "torihiki-gtoken-v1", STATE = "torihiki-gstate-v1", PEND = "torihiki-gpending-v1";
+  const REDIRECT = location.origin + location.pathname;
+  let tok = null, user = { name: "", email: "" }, authError = "";
   let lastJson = {};    // id -> JSON as last read from / written to the sheet (to know what this device changed)
   let timer = null, pending = null, handlers = {};
 
@@ -20,24 +22,26 @@
   function clearTok() { tok = null; try { localStorage.removeItem(TOK); } catch (e) {} }
   const valid = () => tok && tok.exp > Date.now() + 60000;
 
-  function initClient() {
-    if (client) return;
-    if (!(window.google && google.accounts && google.accounts.oauth2)) throw new Error("Googleのログイン部品を読み込めませんでした（電波を確認してください）");
-    client = google.accounts.oauth2.initTokenClient({ client_id: C.clientId, scope: SCOPE, callback: () => {} });
-  }
-  // Must be called from a tap (the browser only allows the Google window after a user action).
+  // Leaves the page for Google's sign-in screen; Google sends the browser back here with
+  // #access_token=... in the address, which takeRedirect() reads when the app starts again.
   function login() {
-    initClient();
-    return new Promise((resolve, reject) => {
-      client.callback = r => {
-        if (r.error) return reject(new Error("ログインできませんでした: " + r.error));
-        storeTok({ access: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, hint: user.email || (tok && tok.hint) || "" });
-        resolve();
-      };
-      client.error_callback = e => reject(new Error("ログインが中断されました" + (e && e.type ? " (" + e.type + ")" : "")));
-      const hint = (tok && tok.hint) || (loadTok() || {}).hint || "";
-      client.requestAccessToken({ prompt: hint ? "" : "select_account", login_hint: hint || undefined, hd: C.allowedDomain || undefined });
-    });
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { localStorage.setItem(STATE, state); } catch (e) {}
+    const hint = (tok && tok.hint) || (loadTok() || {}).hint || "";
+    const q = new URLSearchParams({ client_id: C.clientId, redirect_uri: REDIRECT, response_type: "token", scope: SCOPE, include_granted_scopes: "true", state });
+    if (hint) q.set("login_hint", hint); else q.set("prompt", "select_account");
+    if (C.allowedDomain) q.set("hd", C.allowedDomain);
+    location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + q.toString());
+    return new Promise(() => {}); // the page is leaving
+  }
+  function takeRedirect() {
+    if (!location.hash || !/access_token=|error=/.test(location.hash)) return;
+    const h = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname + location.search);
+    let want = ""; try { want = localStorage.getItem(STATE) || ""; localStorage.removeItem(STATE); } catch (e) {}
+    if (h.get("error")) { authError = "ログインできませんでした（" + h.get("error") + "）"; return; }
+    if (!want || h.get("state") !== want) { authError = "ログインをやり直してください"; return; }
+    storeTok({ access: h.get("access_token"), exp: Date.now() + (Number(h.get("expires_in")) || 3600) * 1000, hint: (loadTok() || {}).hint || "" });
   }
 
   async function call(url, opt = {}) {
@@ -115,13 +119,21 @@
     // Returns {companies, deleted} when a saved login is still valid, or null when a tap on
     // "Googleでログイン" is needed first (then call loginAndLoad from that tap).
     async start(h = {}) {
-      handlers = h; tok = loadTok();
-      if (!tok) return null;
-      try { return await load(); } catch (e) { if (e.needLogin) return null; throw e; }
+      handlers = h; takeRedirect(); tok = loadTok();
+      if (!tok) { if (authError) throw new Error(authError); return null; }
+      let r;
+      try { r = await load(); } catch (e) { if (e.needLogin) return null; throw e; }
+      // edits made before the hourly login ran out: send them now, against what this device had read then
+      let p = null; try { p = JSON.parse(localStorage.getItem(PEND) || "null"); localStorage.removeItem(PEND); } catch (e) {}
+      if (p && p.job) { lastJson = { ...lastJson, ...p.last }; pending = p.job; setTimeout(flush, 0); }
+      return r;
     },
     async loginAndLoad() { await login(); return load(); },
     // After the hourly login expired during use: call from a tap, then pending edits are sent.
-    async relogin() { await login(); if (pending) await flush(); },
+    async relogin() {
+      if (pending) { try { localStorage.setItem(PEND, JSON.stringify({ job: pending, last: lastJson })); } catch (e) {} }
+      return login();
+    },
     // Debounced: several edits in a row are sent once.
     save(companies, deleted) {
       if (!enabled) return;
@@ -129,8 +141,9 @@
       clearTimeout(timer); timer = setTimeout(flush, 800);
     },
     logout() {
-      if (tok && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(tok.access, () => {});
-      clearTok(); location.reload();
+      const t = tok && tok.access; clearTok();
+      const done = () => location.reload();
+      if (t) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(t), { method: "POST" }).then(done, done); else done();
     }
   };
 })();
