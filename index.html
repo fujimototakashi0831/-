@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#22324f">
+<meta name="theme-color" content="#e2d6f3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="取引先ノート">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,8 +16,8 @@
 <style>
 /* Layout: one phone-width column. List -> company page -> 伝言 (message) box. Kraft "shipping tag" marks the pickup info. */
 :root{
-  --bg:#f3f4f6; --surface:#ffffff; --ink:#1c2433; --muted:#5f6b7d; --line:#dfe3ea;
-  --navy:#22324f; --kraft:#b7864a; --kraft-soft:#f4ead9; --on-accent:#ffffff;
+  --bg:#efe8f8; --head:#e2d6f3; --surface:#ffffff; --ink:#2a2338; --muted:#6a6080; --line:#e4dcf0;
+  --navy:#6a52a3; --kraft:#b7864a; --kraft-soft:#f4ead9; --on-accent:#ffffff;
   --c-shi:#2e8a5c; --c-gai:#b5562f; --c-shz:#6a4fb0; --c-tok:#2f6db5;
   --c-shi-bg:#e3f3ea; --c-gai-bg:#fbe9e1; --c-shz-bg:#eee8fa; --c-tok-bg:#e6effa;
   --warn:#a3620a;
@@ -25,20 +25,20 @@
   --f-body:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#12161e; --surface:#1b212c; --ink:#e7ebf2; --muted:#9aa5b6; --line:#2c3443;
-  --navy:#9fb6e0; --kraft:#d4a66a; --kraft-soft:#2e2619; --on-accent:#12161e;
+  --bg:#17131f; --head:#2a2238; --surface:#211b2c; --ink:#ece7f4; --muted:#a79cba; --line:#352c45;
+  --navy:#c4b3ee; --kraft:#d4a66a; --kraft-soft:#2e2619; --on-accent:#12161e;
   --c-shi:#6fc79a; --c-gai:#ec9a76; --c-shz:#b9a2ef; --c-tok:#7fb0ec;
   --c-shi-bg:#1a2e24; --c-gai-bg:#35221a; --c-shz-bg:#28213a; --c-tok-bg:#1d2a3c; --warn:#e3a34a; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#12161e; --surface:#1b212c; --ink:#e7ebf2; --muted:#9aa5b6; --line:#2c3443;
-  --navy:#9fb6e0; --kraft:#d4a66a; --kraft-soft:#2e2619; --on-accent:#12161e;
+  --bg:#17131f; --head:#2a2238; --surface:#211b2c; --ink:#ece7f4; --muted:#a79cba; --line:#352c45;
+  --navy:#c4b3ee; --kraft:#d4a66a; --kraft-soft:#2e2619; --on-accent:#12161e;
   --c-shi:#6fc79a; --c-gai:#ec9a76; --c-shz:#b9a2ef; --c-tok:#7fb0ec;
   --c-shi-bg:#1a2e24; --c-gai-bg:#35221a; --c-shz-bg:#28213a; --c-tok-bg:#1d2a3c; --warn:#e3a34a; color-scheme:dark}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--head)}
 .app{max-width:480px;margin:0 auto;min-height:100%}
-header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line);
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--head);border-bottom:1px solid var(--line);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px;display:flex;align-items:center;gap:10px}
 header.top h1{font-family:var(--f-head);font-weight:900;font-size:18px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .back{border:0;background:none;color:var(--navy);font:inherit;font-weight:700;padding:4px 6px 4px 0;cursor:pointer}
