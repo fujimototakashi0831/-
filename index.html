@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#22324f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="取引先ノート">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>取引先ノート</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap">
+<style>
+/* Layout: one phone-width column. List -> company page -> 伝言 (message) box. Kraft "shipping tag" marks the pickup info. */
+:root{
+  --bg:#f3f4f6; --surface:#ffffff; --ink:#1c2433; --muted:#5f6b7d; --line:#dfe3ea;
+  --navy:#22324f; --kraft:#b7864a; --kraft-soft:#f4ead9; --on-accent:#ffffff;
+  --c-shi:#2e8a5c; --c-gai:#b5562f; --c-shz:#6a4fb0; --c-tok:#2f6db5;
+  --c-shi-bg:#e3f3ea; --c-gai-bg:#fbe9e1; --c-shz-bg:#eee8fa; --c-tok-bg:#e6effa;
+  --warn:#a3620a;
+  --f-head:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+  --f-body:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161e; --surface:#1b212c; --ink:#e7ebf2; --muted:#9aa5b6; --line:#2c3443;
+  --navy:#9fb6e0; --kraft:#d4a66a; --kraft-soft:#2e2619; --on-accent:#12161e;
+  --c-shi:#6fc79a; --c-gai:#ec9a76; --c-shz:#b9a2ef; --c-tok:#7fb0ec;
+  --c-shi-bg:#1a2e24; --c-gai-bg:#35221a; --c-shz-bg:#28213a; --c-tok-bg:#1d2a3c; --warn:#e3a34a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161e; --surface:#1b212c; --ink:#e7ebf2; --muted:#9aa5b6; --line:#2c3443;
+  --navy:#9fb6e0; --kraft:#d4a66a; --kraft-soft:#2e2619; --on-accent:#12161e;
+  --c-shi:#6fc79a; --c-gai:#ec9a76; --c-shz:#b9a2ef; --c-tok:#7fb0ec;
+  --c-shi-bg:#1a2e24; --c-gai-bg:#35221a; --c-shz-bg:#28213a; --c-tok-bg:#1d2a3c; --warn:#e3a34a; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.app{max-width:480px;margin:0 auto;min-height:100%}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px;display:flex;align-items:center;gap:10px}
+header.top h1{font-family:var(--f-head);font-weight:900;font-size:18px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back{border:0;background:none;color:var(--navy);font:inherit;font-weight:700;padding:4px 6px 4px 0;cursor:pointer}
+.sample{font-size:11px;color:var(--warn);border:1px solid currentColor;border-radius:4px;padding:0 6px;white-space:nowrap}
+main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 32px;display:flex;flex-direction:column;gap:14px}
+h2{font-family:var(--f-head);font-size:14px;margin:4px 0 0;color:var(--muted);letter-spacing:.04em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tag{position:relative;background:var(--kraft-soft);border:1px solid var(--kraft);border-radius:4px 12px 12px 4px;padding:14px 14px 14px 22px}
+.tag::before{content:"";position:absolute;left:8px;top:50%;width:7px;height:7px;margin-top:-4px;border-radius:50%;background:var(--bg);border:1px solid var(--kraft)}
+.row{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.k{font-size:12px;color:var(--muted);min-width:4.5em}
+.v{word-break:break-all}
+.chip{font-size:11px;font-weight:700;border-radius:99px;padding:1px 9px;white-space:nowrap}
+.t-仕入先{color:var(--c-shi);background:var(--c-shi-bg)} .t-外注先{color:var(--c-gai);background:var(--c-gai-bg)}
+.t-その他{color:var(--muted);background:var(--bg);border:1px solid var(--line)} .t-資材先{color:var(--c-shz);background:var(--c-shz-bg)} .t-得意先{color:var(--c-tok);background:var(--c-tok-bg)}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:var(--on-accent)}
+.btn.kraft{background:var(--kraft);border-color:var(--kraft);color:var(--on-accent)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.item:focus-visible,.seg button:focus-visible{outline:2px solid var(--kraft);outline-offset:2px}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.item{display:flex;gap:10px;align-items:center;text-align:left;width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.item .name{font-weight:700}
+.item .sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .arrow{color:var(--muted);font-size:18px}
+.list{display:flex;flex-direction:column;gap:8px}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.sugg{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;align-items:center}.sugg .lbl{font-size:12px;color:var(--muted);white-space:nowrap}.sugg button{white-space:nowrap;border:1px solid var(--line,#ccc);background:var(--card,transparent);color:inherit;border-radius:99px;padding:6px 12px;font-size:14px;cursor:pointer}
+.seg button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:99px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:var(--on-accent);font-weight:700}
+input,select,textarea{font:inherit;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--surface);color:var(--ink)}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.copyline{display:flex;gap:6px;align-items:baseline}
+.mini{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:6px;padding:2px 8px;cursor:pointer;white-space:nowrap}
+pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;font-family:var(--f-body);font-size:13.5px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:13px;z-index:20}
+.note{font-size:12.5px;color:var(--muted)}
+.big{font-family:var(--f-head);font-size:21px;font-weight:900;line-height:1.35;text-wrap:balance}
+.empty{color:var(--muted);text-align:center;padding:20px 0}
+.foot{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.link{border:0;background:none;padding:0;font:inherit;color:var(--navy);text-decoration:underline;cursor:pointer}
+.item{padding:0;overflow:hidden}
+.item .open{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:12px 4px 12px 14px;cursor:pointer}
+.add{flex:0 0 auto;align-self:stretch;font:inherit;font-weight:700;font-size:13px;border:0;border-left:1px solid var(--line);background:var(--surface);color:var(--navy);padding:0 14px;cursor:pointer;white-space:nowrap}
+.add.on{background:var(--navy);color:var(--on-accent)}
+.add:focus-visible,.item .open:focus-visible{outline:2px solid var(--kraft);outline-offset:-2px}
+.app.hasbar{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.bar .in{max-width:448px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.bar .btn{flex:1}
+.card.stop{flex-direction:row;gap:10px;align-items:flex-start}
+[hidden]{display:none!important}
+.num{flex:0 0 28px;height:28px;border-radius:50%;background:var(--navy);color:var(--on-accent);font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;margin-top:2px}
+.kind{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:0 0 auto}
+.kind button{font:inherit;font-size:13px;border:0;background:var(--surface);color:var(--muted);padding:7px 12px;cursor:pointer}
+.kind button[aria-pressed="true"]{background:var(--kraft);color:var(--on-accent);font-weight:700}
+.tools{display:flex;gap:6px}
+/* driver run screen */
+.prog{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--c-shi)}
+.now{border:2px solid var(--navy);gap:12px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--navy)}
+.huge{font-family:var(--f-head);font-size:24px;font-weight:900;line-height:1.3;text-wrap:balance}
+.addr{font-size:16px}
+.btn.xl{font-size:17px;padding:14px 12px;min-height:52px}
+.btn.done{background:var(--c-shi);border-color:var(--c-shi);color:var(--on-accent)}
+.load{display:flex;flex-direction:column;gap:6px}
+.chk{display:flex;gap:12px;align-items:center;flex-direction:row;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer}
+.chk input{width:26px;height:26px;flex:0 0 26px;accent-color:var(--c-shi);margin:0}
+.chk .lab{font-size:12px;color:var(--muted);display:block}
+.chk.ok{border-color:var(--c-shi)}
+.now a:not(.btn){color:var(--navy);font-weight:700}
+.facts{display:flex;flex-direction:column;gap:4px;font-size:15px}
+.mini-row{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.mini-row.fin{opacity:.7}
+.mini-row .num.fin{background:var(--c-shi)}
+.mini-row .sub{font-size:12.5px;color:var(--muted)}
+.toast.up{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top"><span id="backSlot"></span><h1 id="title">今日の周回</h1><span class="sample">試作版</span></header>
+  <main id="view"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="bar" id="bar" hidden><div class="in"><button class="btn primary" id="barBtn"></button></div></div>
+
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="config.js"></script>
+<script src="cloud.js"></script>
+<script>
+// ---------- sample data (fictional) ----------
+const TYPES=["外注先","仕入先","得意先","その他"];
+const SEED=[]; // 会社のデータはGoogleスプレッドシートにだけ置く（公開されるこのファイルには入れない）
+const KEY="torihiki-proto-v4";
+// よく依頼する順（一覧の上に出す）
+const FREQ={g04:1,g05:2,c001:1,c017:1};
+let DB;
+try{DB=JSON.parse(localStorage.getItem(KEY))||null}catch(e){DB=null}
+if(!Array.isArray(DB)) DB=JSON.parse(JSON.stringify(SEED));
+// fill the new 車両・荷役 field for sample companies saved before it existed
+DB=DB.filter(p=>p.id!=="p1"); // 北浜紙商事は削除済み
+let DELETED=[];try{DELETED=JSON.parse(localStorage.getItem("torihiki-deleted-v1"))||[]}catch(e){}
+DB=DB.filter(p=>!DELETED.includes(p.id));
+SEED.forEach(s0=>{if(!DELETED.includes(s0.id)&&!DB.some(p=>p.id===s0.id))DB.push(JSON.parse(JSON.stringify(s0)))});
+// fill addresses/phones added to the sample list later, without overwriting edits made on the device
+DB.forEach(p=>{if(p.truck===undefined){const s0=SEED.find(x=>x.id===p.id);p.truck=s0?s0.truck:""}});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save(DB,DELETED)}
+
+// ---------- helpers ----------
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const P=id=>DB.find(p=>p.id===id);
+const hay=p=>normQ([p.name,p.kana,p.address,p.tel,p.person,p.email,p.place,p.note,...(p.people||[]).flatMap(x=>[x.name,x.tel])].join(" "));
+const score=(p,q)=>{const n=normQ(p.name)+normQ(p.kana),h=hay(p);{const nm=normQ(p.name),kn=normQ(p.kana);if(nm.startsWith(q)||kn.startsWith(q))return 3000;if(n.includes(q))return 2500}if(h.includes(q))return 2000;const cs=[...new Set([...q])];let sc=0;for(const c of cs){if(n.includes(c))sc+=10;else if(h.includes(c))sc+=3}return sc};
+
+const normQ=t=>String(t??"").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/株式会社|有限会社|\(株\)|\(有\)|㈱|㈲/g,"").replace(/[\s\-ー－・()（）]/g,"");
+
+const navUrl=a=>"https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+encodeURIComponent(a);
+const hhmm=t=>{const d=new Date(t);return `${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
+const mapUrl=a=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);
+// search by address + company name so Google lands on the business pin, not just the street area
+const cleanName=n=>String(n||"").replace(/（[^）]*）|\([^)]*\)/g,"").replace(/㈱|株式会社|有限会社/g,"").trim();
+const mapQ=p=>[p.address,cleanName(p.name)].filter(Boolean).join(" ");
+const placeUrl=p=>p.mapLink||mapUrl(mapQ(p));
+const goUrl=p=>p.mapLink||navUrl(mapQ(p));
+function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,1800)}
+function copy(text,label){
+  const done=()=>toast((label||"")+"コピーしました");
+  const fallback=()=>{const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("長押しで選択してコピーしてください")}ta.remove()};
+  try{navigator.clipboard.writeText(text).then(done,fallback)}catch(e){fallback()}
+}
+const contact=p=>p.person?{name:p.person,tel:p.personTel||p.tel}:(p.people&&p.people[0])?p.people[0]:{name:"",tel:p.tel};
+const chip=t=>`<span class="chip t-${t}">${t}</span>`;
+const copyLine=(k,v)=>v?`<div class="copyline"><span class="k">${k}</span><span class="v grow">${esc(v)}</span><button class="mini" data-copy="${esc(v)}" data-label="${k}を">コピー</button></div>`:"";
+const line=(k,v)=>v?`<div class="row"><span class="k">${k}</span><span class="v grow">${esc(v)}</span></div>`:"";
+
+// ---------- 周回 (one trip with several stops) ----------
+const RKEY="torihiki-route-v3";
+const SAMPLE_ROUTE={driver:"",start:"",stops:[]};
+let ROUTE;
+try{ROUTE=JSON.parse(localStorage.getItem(RKEY))||null}catch(e){ROUTE=null}
+if(!ROUTE||!Array.isArray(ROUTE.stops)) ROUTE=JSON.parse(JSON.stringify(SAMPLE_ROUTE));
+// older saved stops had kind+what: move them into 持っていく/持って帰る
+ROUTE.stops.forEach(s=>{if(s.out===undefined&&s.back===undefined){s.out=s.kind==="配達"?(s.what||""):"";s.back=s.kind==="配達"?"":(s.what||"")}delete s.kind;delete s.what});
+const stopLabel=s=>s.out&&s.back?"配達・引取":s.out?"配達":s.back?"引取":"立ち寄り";
+function saveRoute(){try{localStorage.setItem(RKEY,JSON.stringify(ROUTE))}catch(e){}}
+const inRoute=id=>ROUTE.stops.some(s=>s.pid===id);
+function toggleStop(id){
+  if(inRoute(id)){ROUTE.stops=ROUTE.stops.filter(s=>s.pid!==id);toast("周回から外しました")}
+  else{ROUTE.stops.push({pid:id,out:"",back:""});toast(`${ROUTE.stops.length}か所目に追加しました`)}
+  saveRoute();
+}
+function liveStops(){return ROUTE.stops.filter(s=>P(s.pid))}
+// Google Maps route: from current location through every stop (destination = last stop)
+function routeUrl(stops){
+  const a=stops.map(s=>P(s.pid)).filter(p=>p.address).map(mapQ);
+  if(!a.length) return "";
+  let u="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+encodeURIComponent(a[a.length-1]);
+  if(a.length>1) u+="&waypoints="+encodeURIComponent(a.slice(0,-1).join("|"));
+  return u;
+}
+// The 伝言 (one message for the whole trip)
+function message(){
+  const stops=liveStops();
+  const head=`${ROUTE.driver?ROUTE.driver+"さん、":""}${ROUTE.start?ROUTE.start+"出発で、":""}次の${stops.length}か所を順番に回ってください。`;
+  const body=stops.map((s,i)=>{const p=P(s.pid);return [
+    `【${i+1}】${stopLabel(s)}：${p.name}`,
+    s.out?`　持っていく：${s.out}`:"",
+    s.back?`　持って帰る：${s.back}`:"",
+    p.address?`　住所：${p.address}`:"",
+    p.place?`　場所：${p.place}`:"",
+    p.hours?`　受付：${p.hours}`:"",
+    p.truck?`　車両：${p.truck}`:"",
+    p.note?`　メモ：${p.note}`:"",
+    (c=>c.name?`　先方：${c.name} ${c.tel||p.tel}`:(c.tel?`　電話：${c.tel}`:""))(contact(p))
+  ].filter(Boolean).join("\n")}).join("\n\n");
+  return `${head}\n\n${body}\n\nルート（地図）：\n${routeUrl(stops)}`;
+}
+
+// 完了報告 (driver -> office)
+function report(){
+  const stops=liveStops();
+  const lines=stops.map((s,i)=>{const p=P(s.pid);const it=[];
+    if(s.out) it.push(`持っていく ${s.out}${s.outOk?" ✓":"（未確認）"}`);
+    if(s.back) it.push(`持って帰る ${s.back}${s.backOk?" ✓":"（未確認）"}`);
+    return `【${i+1}】${p.name}　${s.doneAt?hhmm(s.doneAt)+"完了":"未完了"}${it.length?"\n　"+it.join("\n　"):""}`});
+  return `${ROUTE.driver?ROUTE.driver+"です。":""}周回が終わりました。\n\n${lines.join("\n")}`;
+}
+
+// ---------- navigation ----------
+let stack=[{view:"today"}];
+const filt={type:"すべて",q:""};
+function go(view,arg){stack.push({view,arg});render();window.scrollTo(0,0)}
+function back(){stack.pop();render()}
+document.addEventListener("click",e=>{
+  const c=e.target.closest("[data-copy]"); if(c){copy(c.dataset.copy,c.dataset.label);return}
+  const a=e.target.closest("[data-add]"); if(a){toggleStop(a.dataset.add);render();return}
+  const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
+});
+function render(){
+  const cur=stack[stack.length-1];
+  $("#backSlot").innerHTML=stack.length>1?`<button class="back" id="backBtn">‹ 戻る</button>`:"";
+  if(stack.length>1) $("#backBtn").onclick=back;
+  const r=VIEWS[cur.view](cur.arg);
+  $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
+  const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
+  $("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
+  $("#barBtn").textContent=`周回 ${n}か所 → 順番と積み荷を決める`;
+}
+$("#barBtn").onclick=()=>go("route");
+
+const VIEWS={
+  today(){
+    const stops=liveStops(); ROUTE.stops=stops;
+    if(!stops.length) return {title:"今日の周回",html:`
+      <div class="card"><div class="huge">今日の周回はまだありません</div>
+      <div class="note">回る会社を選ぶと、次に行く場所・積み荷・ナビがこの画面に順番に出ます。</div>
+      <button class="btn primary xl" data-go="list">行き先を選ぶ</button></div>
+      <button class="btn" data-go="list">取引先一覧を見る</button>`};
+    const doneN=stops.filter(s=>s.done).length, next=stops.findIndex(s=>!s.done);
+    const loadRows=(s,i)=>[["out","持っていく（降ろす）"],["back","持って帰る（積む）"]].filter(([k])=>s[k]).map(([k,lab])=>{const ok=!!s[k+"Ok"];return `<label class="chk${ok?" ok":""}"><input type="checkbox" data-chk="${i}" data-k="${k}" ${ok?"checked":""}><span><span class="lab">${lab}</span>${esc(s[k])}</span></label>`}).join("");
+    const summary=s=>[s.out?"持っていく："+esc(s.out):"",s.back?"持って帰る："+esc(s.back):""].filter(Boolean).join("　")||"積み荷なし";
+    const cards=stops.map((s,i)=>{const p=P(s.pid);
+      if(s.done) return `<div class="mini-row fin"><span class="num fin">✓</span><div class="grow"><strong>${esc(p.name)}</strong><div class="sub">${hhmm(s.doneAt)} 完了　${summary(s)}</div></div><button class="mini" data-undo="${i}">戻す</button></div>`;
+      if(i!==next) return `<div class="mini-row"><span class="num">${i+1}</span><div class="grow"><strong>${esc(p.name)}</strong><div class="sub">${summary(s)}</div></div></div>`;
+      const ct=contact(p), tel=ct.tel||p.tel;
+      return `<div class="card now"><span class="eyebrow">次の行き先（${i+1}か所目）</span>
+        <div class="row">${chip(p.type)}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(s)}</span></div>
+        <div class="huge">${esc(p.name)}</div>${p.address?`<div class="addr">${esc(p.address)}</div>
+        <a class="btn kraft xl" href="${goUrl(p)}" target="_blank" rel="noopener">ナビ開始</a>`:`<div class="note">住所が未登録のためナビを出せません。<button class="link" data-go="edit" data-arg="${p.id}">住所を入れる</button></div>`}
+        <div class="facts">${line("場所",p.place)}${line("受付",p.hours)}${line("車両",p.truck)}${line("メモ",p.note)}</div>
+        ${tel?`<div class="copyline"><span class="k">先方</span><span class="v grow"><a href="tel:${esc(tel.replace(/-/g,""))}">${esc(ct.name?ct.name+" ":"")}${esc(tel)}</a></span><button class="mini" data-copy="${esc(tel)}" data-label="電話番号を">コピー</button></div>`:""}
+        ${loadRows(s,i)?`<div class="load">${loadRows(s,i)}</div>`:""}
+        <button class="btn done xl" data-done="${i}">ここは完了</button></div>`}).join("");
+    const allDone=next===-1;
+    return {title:"今日の周回",html:`
+      <div class="card"><div class="row"><strong class="grow">${ROUTE.driver?esc(ROUTE.driver)+"さん　":""}${ROUTE.start?esc(ROUTE.start)+"出発":""}</strong><span class="note" style="font-variant-numeric:tabular-nums">完了 ${doneN} / ${stops.length}</span></div>
+        <div class="prog"><i style="width:${Math.round(doneN/stops.length*100)}%"></i></div>
+        ${!allDone?`<a class="btn" href="${routeUrl(stops.filter(s=>!s.done))}" target="_blank" rel="noopener">残り${stops.length-doneN}か所のルートを地図で見る</a>`:""}</div>
+      ${allDone?`<div class="card now"><div class="huge">全部回りました</div><div class="note">会社に完了報告を送ってください。</div><pre class="msg">${esc(report())}</pre>
+        <button class="btn primary xl" id="rep">完了報告をコピー</button>
+        <button class="btn" id="fin">周回を終える</button><div id="finConfirm" hidden class="btns"><span class="note">今日の周回を消して終わりますか？</span><button class="btn" id="finYes">終える</button></div></div>`:""}
+      ${cards}
+      <div class="btns"><button class="btn" data-go="route">順番・積み荷を変える</button><button class="btn" data-go="list">取引先一覧</button></div>`,
+      after(){
+        $("#view").onclick=e=>{
+          const d=e.target.closest("[data-done]"); if(d){const s=ROUTE.stops[+d.dataset.done];s.done=true;s.doneAt=Date.now();saveRoute();render();window.scrollTo(0,0);toast("完了にしました");return}
+          const u=e.target.closest("[data-undo]"); if(u){const s=ROUTE.stops[+u.dataset.undo];s.done=false;delete s.doneAt;saveRoute();render();return}
+        };
+        document.querySelectorAll("[data-chk]").forEach(el=>el.onchange=()=>{ROUTE.stops[+el.dataset.chk][el.dataset.k+"Ok"]=el.checked;saveRoute();el.closest(".chk").classList.toggle("ok",el.checked)});
+        if(allDone){$("#rep").onclick=()=>copy(report(),"完了報告を");$("#fin").onclick=()=>$("#finConfirm").hidden=false;
+          $("#finYes").onclick=()=>{ROUTE={driver:ROUTE.driver,start:"",stops:[]};saveRoute();render();toast("お疲れさまでした")}}
+      }};
+  },
+  list(){
+    return {title:"取引先一覧",html:`
+      <input id="q" type="search" placeholder="会社名・担当者・住所で検索" value="${esc(filt.q)}" aria-label="検索">
+      <div class="sugg" id="sugg" hidden></div>
+      <div class="seg" id="seg">${["すべて",...TYPES].map(t=>`<button type="button" aria-pressed="${filt.type===t}" data-t="${t}">${t}</button>`).join("")}</div>
+      <div class="list" id="plist"></div>
+      <button class="btn primary" data-go="edit">＋ 取引先を追加</button>
+      <div class="foot"><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
+      ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
+      after(){
+        const draw=()=>{const q=normQ(filt.q);
+          const rows=DB.filter(p=>filt.type==="すべて"||p.type===filt.type||(p.also||[]).includes(filt.type))
+            .map(p=>[p,q?score(p,q):1]).filter(x=>x[1]>0)
+            .sort(([a,sa],[b,sb])=>(sb-sa)||(filt.type==="すべて"?TYPES.indexOf(a.type)-TYPES.indexOf(b.type):0)||(FREQ[a.id]||99)-(FREQ[b.id]||99)||(a.kana||a.name).localeCompare(b.kana||b.name,"ja")).map(x=>x[0]);
+          const sg=$("#sugg");if(q&&rows.length){sg.hidden=false;sg.innerHTML='<span class="lbl">候補</span>'+rows.slice(0,5).map(p=>`<button type="button" data-go="partner" data-arg="${p.id}">${esc(p.name)}</button>`).join("")}else{sg.hidden=true;sg.innerHTML=""}
+          $("#plist").innerHTML=rows.map(p=>{const on=inRoute(p.id);const no=on?ROUTE.stops.findIndex(s=>s.pid===p.id)+1:0;return `<div class="item"><button class="open" data-go="partner" data-arg="${p.id}">
+            <div class="grow"><div class="row">${chip(p.type)}${(p.also||[]).map(chip).join("")}<span class="name">${esc(p.name)}</span>${p.guess?'<span class="chip" style="color:var(--warn);border:1px solid var(--warn)">推測</span>':""}${FREQ[p.id]?'<span class="chip" style="color:var(--kraft);border:1px solid var(--kraft)">よく依頼</span>':""}</div>
+            <div class="sub">${p.address?esc(p.address):"住所 未登録"}</div></div><span class="arrow" aria-hidden="true">›</span></button>
+            <button class="add${on?" on":""}" data-add="${p.id}" aria-pressed="${on}">${on?`${no}か所目 ✓`:"＋周回"}</button></div>`}).join("")||'<div class="empty">見つかりません</div>'};
+        {const qi=$("#q");const upd=()=>{if(filt.q===qi.value)return;filt.q=qi.value;draw()};["input","keyup","change","compositionend","search"].forEach(ev=>qi.addEventListener(ev,upd))}
+        $("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;filt.type=b.dataset.t;document.querySelectorAll("#seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()};
+        if($("#logout"))$("#logout").onclick=()=>Cloud.logout();if($("#reset"))$("#reset").onclick=()=>{DB=JSON.parse(JSON.stringify(SEED));save();ROUTE=JSON.parse(JSON.stringify(SAMPLE_ROUTE));saveRoute();render();toast("サンプルに戻しました")};
+        draw();
+      }};
+  },
+  partner(id){
+    const p=P(id);
+    const on=inRoute(id);
+    return {title:p.name,html:`
+      <div class="card"><div class="row">${chip(p.type)}${(p.also||[]).map(chip).join("")}${p.guess?'<span class="chip" style="color:var(--warn);border:1px solid var(--warn)">区分は推測</span>':""}</div><div class="big">${esc(p.name)}</div>
+        ${copyLine("住所",p.address)}${copyLine("電話",p.tel)}${copyLine("メール",p.email)}
+        ${p.person?`<div class="copyline"><span class="k">担当</span><span class="v grow">${esc(p.person)}　${esc(p.personTel)}</span>${p.personTel?`<button class="mini" data-copy="${esc(p.personTel)}" data-label="電話番号を">コピー</button>`:""}</div>`:""}
+        ${p.address?`<a class="btn kraft" href="${placeUrl(p)}" target="_blank" rel="noopener">地図で開く</a>`:`<button class="btn" data-go="edit" data-arg="${p.id}">住所・電話を入れる</button>`}</div>
+      ${(p.people||[]).length?`<div class="card"><strong>担当者（${p.people.length}人）</strong>${p.people.map(x=>`<div class="copyline"><span class="v grow">${esc(x.name)}</span><a href="tel:${esc(String(x.tel).replace(/-/g,""))}" style="color:var(--navy);font-variant-numeric:tabular-nums">${esc(x.tel)}</a><button class="mini" data-copy="${esc(x.tel)}" data-label="電話番号を">コピー</button></div>`).join("")}</div>`:""}
+      <div class="tag card"><strong>行ったら</strong>${line("場所",p.place)}${line("受付",p.hours)}${line("車両",p.truck)}${line("メモ",p.note)}
+        ${!p.place&&!p.hours&&!p.truck&&!p.note?'<span class="note">未登録。「編集」から足せます</span>':""}</div>
+      <div class="btns"><button class="btn ${on?"":"primary"}" data-add="${p.id}">${on?"周回から外す":"＋ 周回に追加"}</button>
+      <button class="btn" data-go="edit" data-arg="${p.id}">編集</button></div>`};
+  },
+  route(){
+    const stops=liveStops();
+    if(!stops.length) return {title:"周回を組む",html:`<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>`,after(){$("#toList").onclick=back}};
+    return {title:"周回を組む",html:`
+      <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="例：今日13時"></label></div></div>
+      <h2>回る順番（${stops.length}か所）</h2>
+      ${stops.map((s,i)=>{const p=P(s.pid);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
+        <div class="row">${chip(p.type)}<strong class="grow">${esc(p.name)}</strong></div>
+        <label>持っていく<input data-f="out" data-i="${i}" value="${esc(s.out)}" placeholder="例：校正紙、空パレット2枚"></label>
+        <label>持って帰る<input data-f="back" data-i="${i}" value="${esc(s.back)}" placeholder="例：コート紙 5連"></label>
+        <div class="tools"><button class="mini" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 前へ</button><button class="mini" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 後へ</button><button class="mini" data-rm="${i}">外す</button></div>
+      </div></div>`}).join("")}
+      <button class="btn" id="more">＋ 行き先を足す</button>
+      <button class="btn primary" id="goRun">この順番で今日の周回にする</button>
+      <div class="tag card"><strong>ルート</strong><span class="note">今いる場所から、上の順番で全部回るルートをGoogleマップで開きます。</span>
+        <a class="btn kraft" id="mapLink" href="${routeUrl(stops)}" target="_blank" rel="noopener">ルートを地図で開く</a>
+        ${stops.length>4?'<span class="note">スマホのGoogleマップは経由地が多いと一部しか表示されないことがあります。</span>':""}</div>
+      <div class="card"><strong>ドライバーにLINE等で送る場合の伝言</strong><pre class="msg" id="msg"></pre>
+        <button class="btn primary" id="cp">伝言をコピー</button>
+        <button class="btn" id="clear">周回を空にする</button>
+        <div id="clearConfirm" hidden class="btns"><span class="note">行き先をすべて外しますか？</span><button class="btn" id="clearYes">空にする</button></div></div>`,
+      after(){
+        // stops shown = live stops; keep indexes aligned by dropping dead ones
+        ROUTE.stops=stops;
+        const upd=()=>{$("#msg").textContent=message();$("#mapLink").href=routeUrl(ROUTE.stops)};
+        upd();
+        $("#r-driver").oninput=e=>{ROUTE.driver=e.target.value.trim();saveRoute();upd()};
+        $("#r-start").oninput=e=>{ROUTE.start=e.target.value.trim();saveRoute();upd()};
+        document.querySelectorAll("[data-f]").forEach(el=>el.oninput=()=>{ROUTE.stops[+el.dataset.i][el.dataset.f]=el.value.trim();saveRoute();upd()});
+        $("#view").onclick=e=>{
+          const m=e.target.closest("[data-mv]"); if(m){const i=+m.dataset.mv,j=i+(+m.dataset.d);[ROUTE.stops[i],ROUTE.stops[j]]=[ROUTE.stops[j],ROUTE.stops[i]];saveRoute();render();return}
+          const r=e.target.closest("[data-rm]"); if(r){ROUTE.stops.splice(+r.dataset.rm,1);saveRoute();render();return}
+        };
+        $("#more").onclick=()=>{stack=[{view:"today"},{view:"list"}];render();window.scrollTo(0,0)};
+        $("#goRun").onclick=()=>{stack=[{view:"today"}];render();window.scrollTo(0,0)};
+        $("#cp").onclick=()=>copy(message(),"伝言を");
+        $("#clear").onclick=()=>$("#clearConfirm").hidden=false;
+        $("#clearYes").onclick=()=>{ROUTE={driver:"",start:"",stops:[]};saveRoute();stack=[{view:"today"}];render();toast("周回を空にしました")};
+      }};
+  },
+  edit(id){
+    const p=id?P(id):{type:filt.type!=="すべて"?filt.type:"仕入先"};
+    const f=(key,lab,ph="",type="text")=>`<label>${lab}<input id="e-${key}" type="${type}" value="${esc(p[key])}" placeholder="${ph}"></label>`;
+    return {title:id?"編集":"取引先を追加",html:`
+      <form class="card" id="f">
+        <label>区分<select id="e-type">${TYPES.map(t=>`<option ${p.type===t?"selected":""}>${t}</option>`).join("")}</select></label>
+        ${f("name","会社名")}${f("kana","よみがな（並び順・検索用）")}${f("address","住所")}
+        <div class="row">${f("tel","電話","","tel")}${f("email","メール","","email")}</div>
+        <div class="row">${f("person","主な担当者")}${f("personTel","主な担当者の電話","","tel")}</div>
+        <label>担当者一覧（1行に1人：名前と電話をスペースで区切る）<textarea id="e-people" rows="4">${esc((p.people||[]).map(x=>x.name+" "+x.tel).join("\n"))}</textarea></label>
+        <h2>行ったら</h2>
+        ${f("place","場所","例：裏の倉庫シャッター前")}${f("hours","受付時間","例：平日 8:30〜16:30")}${f("truck","車両・荷役","例：4t車まで／フォークあり")}${f("note","メモ","例：呼び鈴を押す")}${f("mapLink","地図リンク（任意）","Googleマップで場所を開き「共有」→リンクをコピーして貼る")}<span class="note">地図でピンが正しく出ない会社だけ入れてください。入れるとナビと地図はこのリンクを使います。</span>
+        <button class="btn primary" type="submit">保存</button>
+        ${id?'<button class="btn" type="button" id="del">この取引先を削除</button><div id="delConfirm" hidden class="btns"><span class="note">本当に削除しますか？</span><button class="btn" type="button" id="delYes">削除する</button></div>':""}
+      </form>`,
+      after(){
+        $("#f").onsubmit=e=>{e.preventDefault();
+          const keys=["type","name","kana","address","tel","email","person","personTel","place","hours","truck","note","mapLink"];
+          const v={};keys.forEach(k=>v[k]=$("#e-"+k).value.trim());
+          v.people=$("#e-people").value.split("\n").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s　]+([+\d][\d\-\s]*)$/);return m?{name:m[1].trim(),tel:m[2].trim()}:{name:x,tel:""}});
+          if(id&&p.guess&&v.type!==p.type)p.guess=false;
+          if(!v.name){toast("会社名を入れてください");return}
+          if(id){Object.assign(p,v);save();back()}
+          else{const np=Object.assign({id:"p"+Date.now().toString(36)},v);DB.push(np);save();stack.pop();go("partner",np.id)}
+          toast("保存しました")};
+        if(id){$("#del").onclick=()=>$("#delConfirm").hidden=false;
+          $("#delYes").onclick=()=>{DB=DB.filter(x=>x.id!==id);if(!DELETED.includes(id)){DELETED.push(id);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}}if(ROUTE&&ROUTE.stops){ROUTE.stops=ROUTE.stops.filter(x=>x.pid!==id);saveRoute()}save();stack=[{view:"today"},{view:"list"}];render();toast("削除しました")}}
+      }};
+  }
+};
+function cloudReady(r){
+  if(r.companies){DB=r.companies;DELETED=r.deleted||[];try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}render();return}
+  // The sheet is still empty: the admin loads the first data file once.
+  $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
+  $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(p=>p&&p.id&&p.name))throw new Error("形式が違います");
+      DB=arr;DELETED=[];$("#seedMsg").textContent=`${arr.length}社を取り込んでいます…`;Cloud.save(DB,DELETED);
+      try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}setTimeout(render,600)}
+    catch(err){$("#seedMsg").textContent="読み込めませんでした："+err.message}};
+}
+function cloudFail(e){
+  console.error(e);
+  $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータを読めませんでした。</b><p class="note">退職などでアカウントが止まっている場合や、電波が届かない場合に出ます。続くときは管理者に連絡してください。</p><p class="note" style="word-break:break-all">${esc(String(e.message||e)).slice(0,300)}</p><button class="btn" onclick="location.reload()">もう一度</button></div>`;
+}
+function loginCard(){
+  $("#view").innerHTML=`<div class="card" style="margin:24px 0;text-align:center"><b>会社のGoogleアカウントでログイン</b><p class="note">取引先の情報は社内だけで共有しています。</p><button class="btn" id="glogin">Googleでログイン</button><p class="note" id="gmsg"></p></div>`;
+  $("#glogin").onclick=()=>{$("#gmsg").textContent="確認しています…";Cloud.loginAndLoad().then(cloudReady).catch(e=>{if(/ログイン/.test(e.message||""))$("#gmsg").textContent=e.message;else cloudFail(e)})};
+}
+// Shown when the hourly Google login ran out while the app was open: one tap sends the unsaved edits.
+function reloginBar(){
+  if($("#relogin"))return;
+  const d=document.createElement("div");d.id="relogin";
+  d.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:50;background:#1f2a44;color:#fff;padding:12px;border-radius:12px;display:flex;gap:8px;align-items:center;justify-content:space-between";
+  d.innerHTML='<span>保存するにはログインし直してください</span><button class="btn">ログイン</button>';
+  d.querySelector("button").onclick=()=>Cloud.relogin().then(()=>{d.remove();toast("保存しました")}).catch(e=>toast(e.message||"ログインできませんでした"));
+  document.body.appendChild(d);
+}
+function boot(){
+  if(!(window.Cloud&&Cloud.enabled)){render();return}
+  $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">会社のGoogleアカウントで確認しています…</div>';
+  Cloud.start({
+    onStatus:st=>{if(st==="error")toast("保存できませんでした。電波の良い所で開き直してください")},
+    onNeedLogin:reloginBar,
+    // Edits from other people that came back with the save: keep them, without redrawing mid-edit.
+    onSynced:(companies,deleted)=>{DB=companies;DELETED=deleted;try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
+    onError:e=>console.error(e)
+  }).then(r=>{if(!r)return loginCard();cloudReady(r)}).catch(cloudFail);
+}
+boot();
+</script>
+<script>
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
+</script>
+</body>
+</html>
