@@ -118,6 +118,22 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .mini-row .num.fin{background:var(--c-shi)}
 .mini-row .sub{font-size:12.5px;color:var(--muted)}
 .toast.up{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+/* 予定（カレンダー） */
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.calg.wd span{font-size:11px;color:var(--muted)}
+.calg button{font:inherit;border:1px solid transparent;background:none;color:var(--ink);border-radius:8px;padding:4px 0 2px;min-height:46px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
+.calg button i{font-style:normal;font-size:8px;line-height:10px;color:var(--navy);letter-spacing:1px;min-height:10px}
+.calg button.sun span{color:#c0392b}.calg button.sat span{color:var(--c-tok)}
+.calg button.today{border-color:var(--navy)}
+.calg button.sel{background:var(--navy);color:var(--on-accent)}.calg button.sel span,.calg button.sel i{color:var(--on-accent)}
+.sched{background:var(--surface);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:6px;padding:10px 12px}
+.card .sched{background:var(--bg)}
+.sched.fin{opacity:.6}
+.sched .open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.sched .name{font-weight:700;font-size:15.5px}.sched .sub{font-size:12.5px;color:var(--muted)}
+.sched .tools a.mini{text-decoration:none;display:inline-flex;align-items:center}
+.picked{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--navy);border-radius:8px;padding:8px 10px}
+.pick{font:inherit;display:flex;gap:8px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:pointer;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -149,7 +165,42 @@ DB=DB.filter(p=>!DELETED.includes(p.id));
 SEED.forEach(s0=>{if(!DELETED.includes(s0.id)&&!DB.some(p=>p.id===s0.id))DB.push(JSON.parse(JSON.stringify(s0)))});
 // fill addresses/phones added to the sample list later, without overwriting edits made on the device
 DB.forEach(p=>{if(p.truck===undefined){const s0=SEED.find(x=>x.id===p.id);p.truck=s0?s0.truck:""}});
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save(DB,DELETED)}
+// 予定（カレンダー）: rows in the same sheet whose id starts with "sch:"
+const SKEY="torihiki-sched-v1";
+const isS=x=>String(x&&x.id).startsWith("sch:");
+let SCHED=[];try{SCHED=JSON.parse(localStorage.getItem(SKEY))||[]}catch(e){}
+SCHED=SCHED.filter(x=>!DELETED.includes(x.id));
+function splitRows(all){DB=all.filter(x=>!isS(x));SCHED=all.filter(isS);try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED],DELETED)}
+function markDeleted(id){if(!DELETED.includes(id)){DELETED.push(id);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}}}
+const pad2=n=>String(n).padStart(2,"0");
+const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const addDays=(t,n)=>{const d=new Date(t+"T00:00:00");d.setDate(d.getDate()+n);return ymd(d)};
+const WD="日月火水木金土";
+const dLabel=t=>{const d=new Date(t+"T00:00:00");return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`};
+const sPlace=x=>{const p=x.pid&&P(x.pid);return p?{name:p.name,address:p.address,p}:{name:x.pname||"（場所未定）",address:x.paddr||"",p:null}};
+const sSort=(a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||""));
+const schedOn=t=>SCHED.filter(x=>x.date===t).sort(sSort);
+const cal={sel:ymd(new Date()),ym:ymd(new Date()).slice(0,7)};
+function schedRow(x,opt={}){
+  const pl=sPlace(x);const loads=[x.out?"持っていく："+esc(x.out):"",x.back?"持って帰る："+esc(x.back):""].filter(Boolean).join("　");
+  const inR=pl.p&&inRoute(pl.p.id);
+  return `<div class="sched${x.done?" fin":""}"><button class="open" data-go="sedit" data-arg="${x.id}">
+    <div class="row">${opt.date?`<strong>${dLabel(x.date)}</strong>`:""}${x.time?`<span class="chip t-その他">${esc(x.time)}</span>`:""}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(x)}</span>${pl.p?chip(pl.p.type):'<span class="chip t-その他">取引先外</span>'}${x.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">済み</span>':""}</div>
+    <div class="name">${esc(pl.name)}</div>${loads?`<div class="sub">${loads}</div>`:""}${x.who||x.note?`<div class="sub">${x.who?"担当："+esc(x.who)+"　":""}${esc(x.note||"")}</div>`:""}</button>
+    ${opt.actions?`<div class="tools">${pl.p?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button>`:pl.address?`<a class="mini" href="${navUrl(pl.address)}" target="_blank" rel="noopener">ナビ</a>`:""}<button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button></div>`:""}</div>`;
+}
+function schedToRoute(x){const pl=sPlace(x);if(!pl.p)return;
+  let st=ROUTE.stops.find(s=>s.pid===pl.p.id);
+  if(!st){st={pid:pl.p.id,out:"",back:""};ROUTE.stops.push(st);toast(`${ROUTE.stops.length}か所目に追加しました`)}else toast("周回に入っています");
+  if(x.out&&!st.out)st.out=x.out;if(x.back&&!st.back)st.back=x.back;saveRoute()}
+function schedTodayHtml(){
+  const t=ymd(new Date()),tm=addDays(t,1);const a=schedOn(t),b=schedOn(tm);
+  const head=`<div class="row"><strong class="grow">予定</strong><button class="mini" data-go="cal">カレンダー</button></div>`;
+  if(!a.length&&!b.length)return `<div class="card">${head}<span class="note">今日・明日の予定はありません。</span><button class="btn" data-go="sedit">＋ 予定を入れる</button></div>`;
+  return `<div class="card">${head}${a.length?`<span class="eyebrow">今日 ${dLabel(t)}</span>${a.map(x=>schedRow(x,{actions:true})).join("")}`:""}
+    ${b.length?`<span class="eyebrow">明日 ${dLabel(tm)}</span>${b.map(x=>schedRow(x)).join("")}`:""}</div>`;
+}
 
 // ---------- helpers ----------
 const $=s=>document.querySelector(s);
@@ -240,6 +291,8 @@ function back(){stack.pop();render()}
 document.addEventListener("click",e=>{
   const c=e.target.closest("[data-copy]"); if(c){copy(c.dataset.copy,c.dataset.label);return}
   const a=e.target.closest("[data-add]"); if(a){toggleStop(a.dataset.add);render();return}
+  const sr=e.target.closest("[data-sroute]"); if(sr){const x=SCHED.find(y=>y.id===sr.dataset.sroute);if(x){schedToRoute(x);render()}return}
+  const sd=e.target.closest("[data-sdone]"); if(sd){const x=SCHED.find(y=>y.id===sd.dataset.sdone);if(x){x.done=!x.done;save();render()}return}
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
 });
 function render(){
@@ -258,6 +311,7 @@ const VIEWS={
   today(){
     const stops=liveStops(); ROUTE.stops=stops;
     if(!stops.length) return {title:"今日の周回",html:`
+      ${schedTodayHtml()}
       <div class="card"><div class="huge">今日の周回はまだありません</div>
       <div class="note">回る会社を選ぶと、次に行く場所・積み荷・ナビがこの画面に順番に出ます。</div>
       <button class="btn primary xl" data-go="list">行き先を選ぶ</button></div>
@@ -282,6 +336,7 @@ const VIEWS={
       <div class="card"><div class="row"><strong class="grow">${ROUTE.driver?esc(ROUTE.driver)+"さん　":""}${ROUTE.start?esc(ROUTE.start)+"出発":""}</strong><span class="note" style="font-variant-numeric:tabular-nums">完了 ${doneN} / ${stops.length}</span></div>
         <div class="prog"><i style="width:${Math.round(doneN/stops.length*100)}%"></i></div>
         ${!allDone?`<a class="btn" href="${routeUrl(stops.filter(s=>!s.done))}" target="_blank" rel="noopener">残り${stops.length-doneN}か所のルートを地図で見る</a>`:""}</div>
+      ${schedTodayHtml()}
       ${allDone?`<div class="card now"><div class="huge">全部回りました</div><div class="note">会社に完了報告を送ってください。</div><pre class="msg">${esc(report())}</pre>
         <button class="btn primary xl" id="rep">完了報告をコピー</button>
         <button class="btn" id="fin">周回を終える</button><div id="finConfirm" hidden class="btns"><span class="note">今日の周回を消して終わりますか？</span><button class="btn" id="finYes">終える</button></div></div>`:""}
@@ -334,7 +389,9 @@ const VIEWS={
       <div class="tag card"><strong>行ったら</strong>${line("場所",p.place)}${line("受付",p.hours)}${line("車両",p.truck)}${line("メモ",p.note)}
         ${!p.place&&!p.hours&&!p.truck&&!p.note?'<span class="note">未登録。「編集」から足せます</span>':""}</div>
       <div class="btns"><button class="btn ${on?"":"primary"}" data-add="${p.id}">${on?"周回から外す":"＋ 周回に追加"}</button>
-      <button class="btn" data-go="edit" data-arg="${p.id}">編集</button></div>`};
+      <button class="btn" data-go="edit" data-arg="${p.id}">編集</button></div>
+      <div class="card"><strong>この会社の予定</strong>${SCHED.filter(x=>x.pid===p.id&&x.date>=ymd(new Date())).sort(sSort).map(x=>schedRow(x,{date:true})).join("")||'<span class="note">これからの予定はありません。</span>'}
+        <button class="btn" data-go="sedit" data-arg="p:${p.id}">＋ この会社の予定を入れる</button></div>`};
   },
   route(){
     const stops=liveStops();
@@ -376,6 +433,73 @@ const VIEWS={
         $("#clearYes").onclick=()=>{ROUTE={driver:"",start:"",stops:[]};saveRoute();stack=[{view:"today"}];render();toast("周回を空にしました")};
       }};
   },
+  cal(){
+    const [y,m]=cal.ym.split("-").map(Number);const first=new Date(y,m-1,1),days=new Date(y,m,0).getDate(),t=ymd(new Date());
+    const cells=[];for(let i=0;i<first.getDay();i++)cells.push('<span></span>');
+    for(let d=1;d<=days;d++){const k=`${y}-${pad2(m)}-${pad2(d)}`;const n=SCHED.filter(x=>x.date===k).length;const wd=new Date(y,m-1,d).getDay();
+      cells.push(`<button type="button" data-day="${k}" class="${k===cal.sel?"sel ":""}${k===t?"today ":""}${wd===0?"sun ":wd===6?"sat ":""}"><span>${d}</span>${n?`<i>${n>3?"●●●+":"●".repeat(n)}</i>`:"<i></i>"}</button>`)}
+    const dayList=schedOn(cal.sel);
+    const upcoming=SCHED.filter(x=>x.date>t&&x.date!==cal.sel&&!x.done).sort(sSort).slice(0,15);
+    return {title:"予定",html:`
+      <div class="card"><div class="row" style="align-items:center"><button class="mini" id="prevM">‹ 前の月</button><strong class="grow" style="text-align:center;font-size:17px">${y}年${m}月</strong><button class="mini" id="nextM">次の月 ›</button></div>
+        <div class="calg wd">${[...WD].map(w=>`<span>${w}</span>`).join("")}</div><div class="calg" id="calg">${cells.join("")}</div>
+        ${cal.ym!==t.slice(0,7)?'<button class="link" id="thisM" style="align-self:center">今月に戻る</button>':""}</div>
+      <h2>${dLabel(cal.sel)}${cal.sel===t?"（今日）":""}の予定</h2>
+      ${dayList.map(x=>schedRow(x,{actions:cal.sel===t})).join("")||'<div class="empty" style="padding:6px 0">予定はありません</div>'}
+      <button class="btn primary" data-go="sedit" data-arg="d:${cal.sel}">＋ ${dLabel(cal.sel)}に予定を入れる</button>
+      ${upcoming.length?`<h2>これからの予定</h2>${upcoming.map(x=>schedRow(x,{date:true})).join("")}`:""}`,
+      after(){
+        const mv=n=>{const d=new Date(y,m-1+n,1);cal.ym=ymd(d).slice(0,7);render()};
+        $("#prevM").onclick=()=>mv(-1);$("#nextM").onclick=()=>mv(1);if($("#thisM"))$("#thisM").onclick=()=>{cal.ym=t.slice(0,7);cal.sel=t;render()};
+        $("#calg").onclick=e=>{const b=e.target.closest("[data-day]");if(!b)return;cal.sel=b.dataset.day;render()};
+      }};
+  },
+  sedit(arg){
+    const editing=arg&&String(arg).startsWith("sch:")?SCHED.find(x=>x.id===arg):null;
+    const x=editing?JSON.parse(JSON.stringify(editing)):{date:arg&&String(arg).startsWith("d:")?arg.slice(2):cal.sel,time:"",pid:arg&&String(arg).startsWith("p:")?arg.slice(2):"",pname:"",paddr:"",out:"",back:"",who:"",note:""};
+    if(!x.date||x.date<"2000")x.date=ymd(new Date());
+    let mode=x.pid?"p":(x.pname||x.paddr)?"new":"p";
+    const fi=(k,lab,ph="")=>`<label>${lab}<input id="s-${k}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
+    return {title:editing?"予定を直す":"予定を入れる",html:`
+      <form class="card" id="sf">
+        <div class="row">${`<label class="grow">日付<input id="s-date" type="date" value="${esc(x.date)}"></label>`}${fi("time","時間（任意）","例：午前、13時")}</div>
+        <strong>行き先</strong>
+        <div id="pickBox"></div>
+        ${fi("out","持っていく（降ろす）","例：校正紙、空パレット2枚")}${fi("back","持って帰る（積む）","例：コート紙 5連")}
+        <div class="row">${fi("who","誰が行く（任意）","例：小林")}</div>
+        ${fi("note","メモ（任意）","例：先方の田中さんに声をかける")}
+        <button class="btn primary" type="submit">保存</button>
+        ${editing?'<button class="btn" type="button" id="sdel">この予定を消す</button><div id="sdelConfirm" hidden class="btns"><span class="note">この予定を消しますか？</span><button class="btn" type="button" id="sdelYes">消す</button></div>':""}
+      </form>`,
+      after(){
+        const box=$("#pickBox");
+        const draw=()=>{
+          if(mode==="new"){box.innerHTML=`<label>場所の名前<input id="s-pname" value="${esc(x.pname)}" placeholder="例：〇〇印刷 東京工場"></label><label>住所<input id="s-paddr" value="${esc(x.paddr)}" placeholder="ナビに使います"></label><button class="link" type="button" id="toP" style="align-self:flex-start">取引先から選ぶ</button>`;
+            $("#s-pname").oninput=e=>x.pname=e.target.value;$("#s-paddr").oninput=e=>x.paddr=e.target.value;$("#toP").onclick=()=>{mode="p";draw()};return}
+          const p=x.pid&&P(x.pid);
+          if(p){box.innerHTML=`<div class="picked">${chip(p.type)}<strong class="grow">${esc(p.name)}</strong><button class="mini" type="button" id="chg">変える</button></div><span class="note">${esc(p.address||"住所 未登録")}</span>`;$("#chg").onclick=()=>{x.pid="";draw();$("#s-q").focus()};return}
+          box.innerHTML=`<input id="s-q" type="search" placeholder="取引先を検索（会社名・よみ・住所）" autocomplete="off"><div class="list" id="s-res"></div><button class="link" type="button" id="toNew" style="align-self:flex-start">取引先にない場所を入れる</button>`;
+          const q=$("#s-q"),res=$("#s-res");
+          const upd=()=>{const v=normQ(q.value);if(!v){res.innerHTML="";return}
+            res.innerHTML=DB.map(p=>[p,score(p,v)]).filter(a=>a[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([p])=>`<button type="button" class="pick" data-pick="${p.id}">${chip(p.type)}<span class="grow">${esc(p.name)}</span></button>`).join("")||'<span class="note">見つかりません。下の「取引先にない場所を入れる」から入れられます。</span>'};
+          ["input","keyup","compositionend","search"].forEach(ev=>q.addEventListener(ev,upd));
+          res.onclick=e=>{const b=e.target.closest("[data-pick]");if(!b)return;x.pid=b.dataset.pick;x.pname="";x.paddr="";draw()};
+          $("#toNew").onclick=()=>{mode="new";x.pid="";draw()};
+        };
+        draw();
+        $("#sf").onsubmit=e=>{e.preventDefault();
+          ["date","time","out","back","who","note"].forEach(k=>x[k]=$("#s-"+k).value.trim());
+          if(!x.date){toast("日付を入れてください");return}
+          if(mode==="new"){x.pid="";x.pname=(x.pname||"").trim();x.paddr=(x.paddr||"").trim();if(!x.pname&&!x.paddr){toast("行き先を入れてください");return}}
+          else{x.pname="";x.paddr="";if(!x.pid){toast("行き先を選んでください");return}}
+          x.name="【予定】"+x.date+" "+sPlace(x).name;
+          if(!editing){x.id="sch:"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);x.by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";x.done=false;SCHED.push(x)}
+          else Object.assign(editing,x);
+          cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast("予定を保存しました")};
+        if(editing){$("#sdel").onclick=()=>$("#sdelConfirm").hidden=false;
+          $("#sdelYes").onclick=()=>{SCHED=SCHED.filter(y=>y.id!==editing.id);markDeleted(editing.id);save();back();toast("予定を消しました")}}
+      }};
+  },
   edit(id){
     const p=id?P(id):{type:filt.type!=="すべて"?filt.type:"仕入先"};
     const f=(key,lab,ph="",type="text")=>`<label>${lab}<input id="e-${key}" type="${type}" value="${esc(p[key])}" placeholder="${ph}"></label>`;
@@ -407,12 +531,12 @@ const VIEWS={
   }
 };
 function cloudReady(r){
-  if(r.companies){DB=r.companies;DELETED=r.deleted||[];try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}render();return}
+  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}render();return}
   // The sheet is still empty: the admin loads the first data file once.
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
   $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(p=>p&&p.id&&p.name))throw new Error("形式が違います");
-      DB=arr;DELETED=[];$("#seedMsg").textContent=`${arr.length}社を取り込んでいます…`;Cloud.save(DB,DELETED);
+      DB=arr;DELETED=[];SCHED=[];$("#seedMsg").textContent=`${arr.length}社を取り込んでいます…`;Cloud.save(DB,DELETED);
       try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}setTimeout(render,600)}
     catch(err){$("#seedMsg").textContent="読み込めませんでした："+err.message}};
 }
@@ -440,7 +564,7 @@ function boot(){
     onStatus:st=>{if(st==="error")toast("保存できませんでした。電波の良い所で開き直してください")},
     onNeedLogin:reloginBar,
     // Edits from other people that came back with the save: keep them, without redrawing mid-edit.
-    onSynced:(companies,deleted)=>{DB=companies;DELETED=deleted;try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
+    onSynced:(rows,deleted)=>{DELETED=deleted;splitRows(rows);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
     onError:e=>console.error(e)
   }).then(r=>{if(!r)return loginCard();cloudReady(r)}).catch(cloudFail);
 }
