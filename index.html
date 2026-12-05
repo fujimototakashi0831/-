@@ -129,6 +129,7 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .sched{background:var(--surface);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:6px;padding:10px 12px}
 .card .sched{background:var(--bg)}
 .sched.fin{opacity:.6}
+.picked.multi{flex-direction:column;align-items:stretch;gap:6px}
 .sched.numd{flex-direction:row;align-items:flex-start;gap:10px}
 .sched .tools{flex-wrap:wrap}
 .sched .open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:3px}
@@ -479,13 +480,15 @@ const VIEWS={
     const x=editing?JSON.parse(JSON.stringify(editing)):{date:arg&&String(arg).startsWith("d:")?arg.slice(2):cal.sel,time:"",pid:arg&&String(arg).startsWith("p:")?arg.slice(2):"",pname:"",paddr:"",out:"",back:"",who:"",note:""};
     if(!x.date||x.date<"2000")x.date=ymd(new Date());
     let mode=x.pid?"p":(x.pname||x.paddr)?"new":"p";
+    // new plans: several companies can be picked at once, each with its own loads
+    const picks=!editing&&x.pid?[{pid:x.pid,out:"",back:""}]:[];
     const fi=(k,lab,ph="")=>`<label>${lab}<input id="s-${k}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
     return {title:editing?"予定を直す":"予定を入れる",html:`
       <form class="card" id="sf">
         <div class="row">${`<label class="grow">日付<input id="s-date" type="date" value="${esc(x.date)}"></label>`}${fi("time","時間（任意）","例：午前、13時")}</div>
         <strong>行き先</strong>
         <div id="pickBox"></div>
-        ${fi("out","持っていく（降ろす）","例：校正紙、空パレット2枚")}${fi("back","持って帰る（積む）","例：コート紙 5連")}
+        <div id="loadBox" style="display:flex;flex-direction:column;gap:8px">${fi("out","持っていく（降ろす）","例：校正紙、空パレット2枚")}${fi("back","持って帰る（積む）","例：コート紙 5連")}</div>
         <div class="row">${fi("who","誰が行く（任意）","例：小林")}</div>
         ${fi("note","メモ（任意）","例：先方の田中さんに声をかける")}
         <button class="btn primary" type="submit">保存</button>
@@ -494,8 +497,25 @@ const VIEWS={
       after(){
         const box=$("#pickBox");
         const draw=()=>{
+          $("#loadBox").hidden=!editing&&mode==="p";
           if(mode==="new"){box.innerHTML=`<label>場所の名前<input id="s-pname" value="${esc(x.pname)}" placeholder="例：〇〇印刷 東京工場"></label><label>住所<input id="s-paddr" value="${esc(x.paddr)}" placeholder="ナビに使います"></label><button class="link" type="button" id="toP" style="align-self:flex-start">取引先から選ぶ</button>`;
             $("#s-pname").oninput=e=>x.pname=e.target.value;$("#s-paddr").oninput=e=>x.paddr=e.target.value;$("#toP").onclick=()=>{mode="p";draw()};return}
+          if(!editing){
+            box.innerHTML=`${picks.map((k,i)=>{const p=P(k.pid);return `<div class="picked multi"><div class="row" style="align-items:center"><span class="num">${i+1}</span>${chip(p.type)}<strong class="grow">${esc(p.name)}</strong><button class="mini" type="button" data-unpick="${i}">外す</button></div>
+              <label>持っていく<input data-pf="out" data-pi="${i}" value="${esc(k.out)}" placeholder="例：校正紙"></label><label>持って帰る<input data-pf="back" data-pi="${i}" value="${esc(k.back)}" placeholder="例：コート紙 5連"></label></div>`}).join("")}
+              <input id="s-q" type="search" placeholder="${picks.length?"さらに行き先を足す（会社名で検索）":"取引先を検索（会社名・よみ・住所）"}" autocomplete="off"><div class="list" id="s-res"></div>
+              ${picks.length?`<span class="note">${picks.length}か所選んでいます。上から順に回る順番になります。</span>`:""}
+              <button class="link" type="button" id="toNew" style="align-self:flex-start">取引先にない場所を入れる</button>`;
+            box.querySelectorAll("[data-pf]").forEach(el=>el.oninput=()=>picks[+el.dataset.pi][el.dataset.pf]=el.value);
+            box.querySelectorAll("[data-unpick]").forEach(el=>el.onclick=()=>{picks.splice(+el.dataset.unpick,1);draw()});
+            const q=$("#s-q"),res=$("#s-res");
+            const upd=()=>{const v=normQ(q.value);if(!v){res.innerHTML="";return}
+              res.innerHTML=DB.filter(p=>!picks.some(k=>k.pid===p.id)).map(p=>[p,score(p,v)]).filter(a=>a[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([p])=>`<button type="button" class="pick" data-pick="${p.id}">${chip(p.type)}<span class="grow">${esc(p.name)}</span><span class="note">＋ 足す</span></button>`).join("")||'<span class="note">見つかりません。下の「取引先にない場所を入れる」から入れられます。</span>'};
+            ["input","keyup","compositionend","search"].forEach(ev=>q.addEventListener(ev,upd));
+            res.onclick=e=>{const b=e.target.closest("[data-pick]");if(!b)return;picks.push({pid:b.dataset.pick,out:"",back:""});draw();$("#s-q").focus()};
+            $("#toNew").onclick=()=>{mode="new";draw()};
+            return;
+          }
           const p=x.pid&&P(x.pid);
           if(p){box.innerHTML=`<div class="picked">${chip(p.type)}<strong class="grow">${esc(p.name)}</strong><button class="mini" type="button" id="chg">変える</button></div><span class="note">${esc(p.address||"住所 未登録")}</span>`;$("#chg").onclick=()=>{x.pid="";draw();$("#s-q").focus()};return}
           box.innerHTML=`<input id="s-q" type="search" placeholder="取引先を検索（会社名・よみ・住所）" autocomplete="off"><div class="list" id="s-res"></div><button class="link" type="button" id="toNew" style="align-self:flex-start">取引先にない場所を入れる</button>`;
@@ -511,6 +531,12 @@ const VIEWS={
           ["date","time","out","back","who","note"].forEach(k=>x[k]=$("#s-"+k).value.trim());
           if(!x.date){toast("日付を入れてください");return}
           if(mode==="new"){x.pid="";x.pname=(x.pname||"").trim();x.paddr=(x.paddr||"").trim();if(!x.pname&&!x.paddr){toast("行き先を入れてください");return}}
+          else if(!editing){
+            if(!picks.length){toast("行き先を選んでください");return}
+            const same=SCHED.filter(y=>y.date===x.date);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
+            picks.forEach((k,i)=>{const it={date:x.date,time:x.time,pid:k.pid,pname:"",paddr:"",out:(k.out||"").trim(),back:(k.back||"").trim(),who:x.who,note:x.note,
+              id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+it.date+" "+sPlace(it).name;SCHED.push(it)});
+            cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast(`${picks.length}か所の予定を保存しました`);return}
           else{x.pname="";x.paddr="";if(!x.pid){toast("行き先を選んでください");return}}
           x.name="【予定】"+x.date+" "+sPlace(x).name;
           if(!editing||editing.date!==x.date){const same=SCHED.filter(y=>y.date===x.date&&(!editing||y.id!==editing.id));x.ord=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1}
@@ -592,7 +618,13 @@ function boot(){
 boot();
 </script>
 <script>
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{}));
+  // a new version took over: reload to show it, unless someone is in the middle of typing in a form
+  const hadCtl=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadCtl||reloaded)return;const v=(stack[stack.length-1]||{}).view;
+    if(v==="edit"||v==="sedit"){toast("新しい版があります。保存後に開き直してください");return}reloaded=true;location.reload()});
+}
 </script>
 </body>
 </html>
