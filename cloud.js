@@ -16,6 +16,9 @@
   let tok = null, user = { name: "", email: "" }, authError = "";
   let lastJson = {};    // id -> JSON as last read from / written to the sheet (to know what this device changed)
   let timer = null, pending = null, handlers = {};
+  // Unsent edits are kept on the device until the sheet has them, so closing the app, an app update
+  // or a run-out login right after deleting something does not lose the change.
+  function keepPending() { try { if (pending) localStorage.setItem(PEND, JSON.stringify({ job: pending, last: lastJson })); else localStorage.removeItem(PEND); } catch (e) {} }
 
   function loadTok() { try { const t = JSON.parse(localStorage.getItem(TOK) || "null"); if (t && t.exp > Date.now() + 60000) return t; } catch (e) {} return null; }
   function storeTok(t) { tok = t; try { localStorage.setItem(TOK, JSON.stringify(t)); } catch (e) {} }
@@ -95,11 +98,13 @@
       await call(range("A:C") + ":clear", { method: "POST", body: "{}" });
       await call(range("A1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
       lastJson = out;
+      keepPending();
       handlers.onStatus && handlers.onStatus("saved");
-      handlers.onSynced && handlers.onSynced(Object.values(out).map(j => JSON.parse(j)), deleted);
+      // a newer edit is waiting: do not put the older sheet state back on screen over it
+      if (!pending) handlers.onSynced && handlers.onSynced(Object.values(out).map(j => JSON.parse(j)), deleted);
     } catch (e) {
-      if (e.needLogin) { pending = pending || job; handlers.onNeedLogin && handlers.onNeedLogin(); return; }
-      pending = pending || job; handlers.onStatus && handlers.onStatus("error"); handlers.onError && handlers.onError(e);
+      if (e.needLogin) { pending = pending || job; keepPending(); handlers.onNeedLogin && handlers.onNeedLogin(); return; }
+      pending = pending || job; keepPending(); handlers.onStatus && handlers.onStatus("error"); handlers.onError && handlers.onError(e);
     }
   }
 
@@ -124,20 +129,29 @@
       let r;
       try { r = await load(); } catch (e) { if (e.needLogin) return null; throw e; }
       // edits made before the hourly login ran out: send them now, against what this device had read then
-      let p = null; try { p = JSON.parse(localStorage.getItem(PEND) || "null"); localStorage.removeItem(PEND); } catch (e) {}
-      if (p && p.job) { lastJson = { ...lastJson, ...p.last }; pending = p.job; setTimeout(flush, 0); }
+      let p = null; try { p = JSON.parse(localStorage.getItem(PEND) || "null"); } catch (e) {}
+      if (p && p.job) {
+        // show the unsent changes right away (deleted ones stay deleted), then send them
+        const del = new Set([...(r.deleted || []), ...(p.job.deleted || [])]);
+        const mine = {}; for (const c of p.job.companies || []) if ((p.last || {})[c.id] !== JSON.stringify(c)) mine[c.id] = c;
+        const byId = {}; for (const c of r.companies || []) byId[c.id] = c;
+        Object.assign(byId, mine); for (const id of del) delete byId[id];
+        r = { companies: Object.values(byId), deleted: [...del] };
+        lastJson = { ...lastJson, ...p.last }; pending = p.job; setTimeout(flush, 0);
+      }
       return r;
     },
     async loginAndLoad() { await login(); return load(); },
     // After the hourly login expired during use: call from a tap, then pending edits are sent.
     async relogin() {
-      if (pending) { try { localStorage.setItem(PEND, JSON.stringify({ job: pending, last: lastJson })); } catch (e) {} }
+      keepPending();
       return login();
     },
     // Debounced: several edits in a row are sent once.
     save(companies, deleted) {
       if (!enabled) return;
       pending = { companies: JSON.parse(JSON.stringify(companies)), deleted: [...deleted] };
+      keepPending();
       clearTimeout(timer); timer = setTimeout(flush, 800);
     },
     logout() {
