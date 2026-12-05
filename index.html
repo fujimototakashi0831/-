@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e2d6f3">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="取引先ノート">
+<meta name="apple-mobile-web-app-title" content="東洋ビジネス">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<title>取引先ノート</title>
+<title>東洋ビジネスメインアプリ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap">
 <style>
@@ -124,6 +124,17 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .calg button{font:inherit;border:1px solid transparent;background:none;color:var(--ink);border-radius:8px;padding:4px 0 2px;min-height:46px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
 .calg button i{font-style:normal;font-size:8px;line-height:10px;color:var(--navy);letter-spacing:1px;min-height:10px}
 .calg button.sun span{color:#c0392b}.calg button.sat span{color:var(--c-tok)}
+.calg button.hred{background:#e85a5a;color:#fff}.calg button.hred span,.calg button.hred i{color:#fff}
+.calg button.hco{background:#ffe94d;color:#3a3200}.calg button.hco span,.calg button.hco i{color:#3a3200}
+.calg button.hred.sel,.calg button.hco.sel{outline:3px solid var(--navy);outline-offset:-3px}
+.calg.work button{cursor:default}.calg.work.editing button{cursor:pointer}.calg.work i{font-size:9px;letter-spacing:0}
+.ygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.mcal{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:4px}
+.mcal strong{font-size:14px;display:flex;justify-content:space-between;align-items:baseline}.mcal strong span{font-size:11px;font-weight:700;color:var(--muted)}
+.mg{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;text-align:center;font-size:10px;line-height:16px;font-variant-numeric:tabular-nums}
+.mg i{font-style:normal;color:var(--muted);font-size:9px}.mg b{font-weight:400;border-radius:2px}
+.mg b.hred{background:#e85a5a;color:#fff;font-weight:700}.mg b.hco{background:#ffe94d;color:#3a3200;font-weight:700}.mg b.today{outline:1.5px solid var(--navy)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}.sw.hred{background:#e85a5a}.sw.hco{background:#ffe94d;border:1px solid #d8c300}
 .calg button.today{border-color:var(--navy)}
 .calg button.sel{background:var(--navy);color:var(--on-accent)}.calg button.sel span,.calg button.sel i{color:var(--on-accent)}
 .sched{background:var(--surface);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:6px;padding:10px 12px}
@@ -176,8 +187,20 @@ const SKEY="torihiki-sched-v1";
 const isS=x=>String(x&&x.id).startsWith("sch:");
 let SCHED=[];try{SCHED=JSON.parse(localStorage.getItem(SKEY))||[]}catch(e){}
 SCHED=SCHED.filter(x=>!DELETED.includes(x.id));
-function splitRows(all){DB=all.filter(x=>!isS(x));SCHED=all.filter(isS);try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED))}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED],DELETED)}
+// 会社カレンダー（出勤日・休日）: built-in days from the company's 2028 calendar + changes made in the app (row "hol:edits")
+const isH=x=>String(x&&x.id).startsWith("hol:");
+const HKEY="torihiki-hol-v1";
+let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
+function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x));SCHED=all.filter(isS);HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[])],DELETED)}
+// 祝日 (weekday ones; 土日 are always off) and 会社独自の休日, from the company's 2027 and 2028 calendar PDFs (2027/1〜2029/1)
+const HOL_NAT={"2027-01-01":"元日","2027-01-11":"成人の日","2027-02-11":"建国記念の日","2027-02-23":"天皇誕生日","2027-03-22":"振替休日","2027-04-29":"昭和の日","2027-05-03":"憲法記念日","2027-05-04":"みどりの日","2027-05-05":"こどもの日","2027-07-19":"海の日","2027-08-11":"山の日","2027-09-20":"敬老の日","2027-09-23":"秋分の日","2027-10-11":"スポーツの日","2027-11-03":"文化の日","2027-11-23":"勤労感謝の日","2028-01-10":"成人の日","2028-02-11":"建国記念の日","2028-02-23":"天皇誕生日","2028-03-20":"春分の日","2028-05-03":"憲法記念日","2028-05-04":"みどりの日","2028-05-05":"こどもの日","2028-07-17":"海の日","2028-08-11":"山の日","2028-09-18":"敬老の日","2028-09-22":"秋分の日","2028-10-09":"スポーツの日","2028-11-03":"文化の日","2028-11-23":"勤労感謝の日","2029-01-01":"元日","2029-01-08":"成人の日"};
+const HOL_CO=["2027-04-30","2027-08-12","2027-08-13","2027-12-30","2027-12-31","2028-01-03","2028-05-01","2028-05-02","2028-08-14","2028-08-15","2029-01-02","2029-01-03","2029-01-04","2029-01-05"];
+const HOL_FROM="2027-01",HOL_TO="2029-01";
+// returns "" (出勤), "red" (土日祝) or "co" (会社休日)
+function dayKind(t){const o=HOL.days[t];if(o==="work")return "";if(o==="co")return "co";
+  const wd=new Date(t+"T00:00:00").getDay();if(wd===0||wd===6||HOL_NAT[t])return "red";if(HOL_CO.includes(t))return "co";return ""}
+const holKnown=ym=>ym>=HOL_FROM&&ym<=HOL_TO||Object.keys(HOL.days).some(k=>k.startsWith(ym));
 function markDeleted(id){if(!DELETED.includes(id)){DELETED.push(id);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}}}
 const pad2=n=>String(n).padStart(2,"0");
 const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
@@ -187,6 +210,7 @@ const dLabel=t=>{const d=new Date(t+"T00:00:00");return `${d.getMonth()+1}/${d.g
 const sPlace=x=>{const p=x.pid&&P(x.pid);return p?{name:p.name,address:p.address,p}:{name:x.pname||"（場所未定）",address:x.paddr||"",tel:x.ptel||"",note:x.pnote||"",mapLink:x.pmap||"",p:null}};
 const sSort=(a,b)=>a.date.localeCompare(b.date)||((a.ord??1e15)-(b.ord??1e15))||(a.time||"").localeCompare(b.time||"");
 const schedOn=t=>SCHED.filter(x=>x.date===t).sort(sSort);
+const WK={};
 const cal={sel:ymd(new Date()),ym:ymd(new Date()).slice(0,7)};
 function schedRow(x,opt={}){
   const pl=sPlace(x);const loads=[x.out?"持っていく："+esc(x.out):"",x.back?"持って帰る："+esc(x.back):""].filter(Boolean).join("　");
@@ -360,7 +384,8 @@ const VIEWS={
       <div class="note">回る会社を選ぶと、次に行く場所・積み荷・ナビがこの画面に順番に出ます。</div>
       <button class="btn primary xl" data-go="list">行き先を選ぶ</button></div>
       <button class="btn" data-go="list">取引先一覧を見る</button>
-      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）へ行く</button>`};
+      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）へ行く</button>
+      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>`};
     const doneN=stops.filter(s=>s.done).length, next=stops.findIndex(s=>!s.done);
     const loadRows=(s,i)=>[["out","持っていく（降ろす）"],["back","持って帰る（積む）"]].filter(([k])=>s[k]).map(([k,lab])=>{const ok=!!s[k+"Ok"];return `<label class="chk${ok?" ok":""}"><input type="checkbox" data-chk="${i}" data-k="${k}" ${ok?"checked":""}><span><span class="lab">${lab}</span>${esc(s[k])}</span></label>`}).join("");
     const summary=s=>[s.out?"持っていく："+esc(s.out):"",s.back?"持って帰る："+esc(s.back):""].filter(Boolean).join("　")||"積み荷なし";
@@ -387,7 +412,8 @@ const VIEWS={
         <button class="btn" id="fin">周回を終える</button><div id="finConfirm" hidden class="btns"><span class="note">今日の周回を消して終わりますか？</span><button class="btn" id="finYes">終える</button></div></div>`:""}
       ${cards}
       <div class="btns"><button class="btn" data-go="route">順番・積み荷を変える</button><button class="btn" data-go="list">取引先一覧</button></div>
-      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を足す</button>`,
+      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を足す</button>
+      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>`,
       after(){
         $("#view").onclick=e=>{
           const d=e.target.closest("[data-done]"); if(d){const s=ROUTE.stops[+d.dataset.done];s.done=true;s.doneAt=Date.now();saveRoute();render();window.scrollTo(0,0);toast("完了にしました");return}
@@ -521,18 +547,68 @@ const VIEWS={
           ROUTE.stops.push(st);saveRoute();back();toast(`${ROUTE.stops.length}か所目に足しました`)};
       }};
   },
+  work(arg){
+    if(!WK.ym){const now=ymd(new Date()).slice(0,7);WK.ym=now<HOL_FROM?HOL_FROM:now;WK.y=+WK.ym.slice(0,4);WK.mode="year"}
+    if(WK.mode==="year"&&!WK.edit){
+      const Y=WK.y;let tot=0;
+      const months=Array.from({length:12},(_,i)=>{const m=i+1,ym=`${Y}-${pad2(m)}`,dd=new Date(Y,m,0).getDate(),off=(new Date(Y,i,1).getDay()+6)%7;let n=0;const c=[];
+        for(let j=0;j<off;j++)c.push("<b></b>");
+        for(let d=1;d<=dd;d++){const k=`${ym}-${pad2(d)}`,hk=dayKind(k);if(!hk)n++;c.push(`<b class="${hk==="red"?"hred":hk==="co"?"hco":""}${k===ymd(new Date())?" today":""}">${d}</b>`)}
+        tot+=n;return `<button type="button" class="mcal" data-wm="${ym}"><strong>${m}月<span>出勤${n}日</span></strong><div class="mg">${["月","火","水","木","金","土","日"].map(w=>`<i>${w}</i>`).join("")}${c.join("")}</div></button>`});
+      const known=holKnown(`${Y}-06`);
+      return {title:"会社カレンダー",html:`
+        <div class="card"><div class="row" style="align-items:center"><button class="mini" id="yPrev">‹ ${Y-1}年</button><strong class="grow" style="text-align:center;font-size:18px">${Y}年　出勤${tot}日</strong><button class="mini" id="yNext">${Y+1}年 ›</button></div>
+          <div class="row" style="justify-content:center;gap:12px"><span class="note"><span class="sw hred"></span>土・日・祝日</span><span class="note"><span class="sw hco"></span>会社独自の休日</span></div>
+          ${known?"":'<span class="note" style="color:var(--warn)">この年の会社の休日はまだ入っていません（土日だけ表示しています）。</span>'}</div>
+        <div class="ygrid">${months.join("")}</div>
+        <span class="note">月を押すと大きく表示します。休日を直すのも月の画面からです。</span>`,
+        after(){
+          $("#yPrev").onclick=()=>{WK.y--;render()};$("#yNext").onclick=()=>{WK.y++;render()};
+          document.querySelectorAll("[data-wm]").forEach(b=>b.onclick=()=>{WK.ym=b.dataset.wm;WK.mode="month";render();window.scrollTo(0,0)});
+        }};
+    }
+    const [y,m]=WK.ym.split("-").map(Number);const first=new Date(y,m-1,1),days=new Date(y,m,0).getDate(),t=ymd(new Date());
+    const off=(first.getDay()+6)%7;const cells=[];for(let i=0;i<off;i++)cells.push('<span></span>');
+    let workN=0;
+    for(let d=1;d<=days;d++){const k=`${y}-${pad2(m)}-${pad2(d)}`;const hk=dayKind(k);if(!hk)workN++;
+      cells.push(`<button type="button" data-wday="${k}" class="${hk==="red"?"hred ":hk==="co"?"hco ":""}${k===t?"today ":""}" title="${esc(HOL_NAT[k]||"")}"><span>${d}</span><i>${HOL_NAT[k]&&HOL.days[k]!=="work"?esc(HOL_NAT[k].slice(0,3)):""}</i></button>`)}
+    let yearN=0;for(let mm=1;mm<=12;mm++){const dd=new Date(y,mm,0).getDate();for(let d=1;d<=dd;d++)if(!dayKind(`${y}-${pad2(mm)}-${pad2(d)}`))yearN++}
+    const known=holKnown(WK.ym);
+    return {title:"会社カレンダー",html:`
+      <div class="card"><div class="row" style="align-items:center"><button class="mini" id="wPrev">‹ 前の月</button><strong class="grow" style="text-align:center;font-size:17px">${y}年${m}月　出勤${workN}日</strong><button class="mini" id="wNext">次の月 ›</button></div>
+        <div class="calg wd">${["月","火","水","木","金","土","日"].map(w=>`<span>${w}</span>`).join("")}</div><div class="calg work${WK.edit?" editing":""}" id="wg">${cells.join("")}</div>
+        <div class="row" style="justify-content:center;gap:12px"><span class="note"><span class="sw hred"></span>土・日・祝日</span><span class="note"><span class="sw hco"></span>会社独自の休日</span></div>
+        ${WK.edit?"":`<button class="link" id="wYear" style="align-self:center">${y}年の一覧に戻る</button>`}
+        ${known?"":'<span class="note" style="color:var(--warn)">この月の会社の休日はまだ入っていません（土日祝だけ表示しています）。</span>'}</div>
+      <div class="note">${y}年（1〜12月）の出勤日数　${yearN}日${y===2028?"":"（会社の休日が入っている月だけ正確です）"}</div>
+      ${WK.edit?`<div class="card now"><strong>休日を直しています</strong><span class="note">日付を押すたびに「出勤 → 会社の休日 → 出勤」と切り替わります。土日祝を出勤日にすることもできます。直した内容は全員のアプリに出ます。</span><button class="btn primary" id="wDone">直し終わった</button>${Object.keys(HOL.days).length?'<button class="btn" id="wReset">直した分を元に戻す</button>':""}</div>`:'<button class="btn" id="wEdit">休日を直す</button>'}`,
+      after(){
+        const mv=n=>{const d=new Date(y,m-1+n,1);WK.ym=ymd(d).slice(0,7);render()};
+        $("#wPrev").onclick=()=>mv(-1);$("#wNext").onclick=()=>mv(1);
+        if($("#wYear"))$("#wYear").onclick=()=>{WK.mode="year";WK.y=y;render();window.scrollTo(0,0)};
+        if($("#wEdit"))$("#wEdit").onclick=()=>{WK.edit=true;render()};
+        if($("#wDone"))$("#wDone").onclick=()=>{WK.edit=false;render();toast("保存しました")};
+        if($("#wReset"))$("#wReset").onclick=()=>{HOL.days={};markDeleted("hol:edits");save();render();toast("元に戻しました")};
+        $("#wg").onclick=e=>{if(!WK.edit)return;const b=e.target.closest("[data-wday]");if(!b)return;const k=b.dataset.wday;
+          const base=(()=>{const keep=HOL.days[k];delete HOL.days[k];const r=dayKind(k);if(keep)HOL.days[k]=keep;return r})();
+          const cur=dayKind(k);const next=cur?"":"co";            // off -> work, work -> 会社休日
+          if((next===""&&base==="")||(next==="co"&&base==="co"))delete HOL.days[k];else HOL.days[k]=next===""?"work":"co";
+          DELETED=DELETED.filter(x=>x!=="hol:edits");save();render()};
+      }};
+  },
   cal(){
     const [y,m]=cal.ym.split("-").map(Number);const first=new Date(y,m-1,1),days=new Date(y,m,0).getDate(),t=ymd(new Date());
     const cells=[];for(let i=0;i<first.getDay();i++)cells.push('<span></span>');
     for(let d=1;d<=days;d++){const k=`${y}-${pad2(m)}-${pad2(d)}`;const n=SCHED.filter(x=>x.date===k).length;const wd=new Date(y,m-1,d).getDay();
-      cells.push(`<button type="button" data-day="${k}" class="${k===cal.sel?"sel ":""}${k===t?"today ":""}${wd===0?"sun ":wd===6?"sat ":""}"><span>${d}</span>${n?`<i>${n>3?"●●●+":"●".repeat(n)}</i>`:"<i></i>"}</button>`)}
+      const hk=holKnown(cal.ym)?dayKind(k):"";cells.push(`<button type="button" data-day="${k}" class="${k===cal.sel?"sel ":""}${k===t?"today ":""}${wd===0?"sun ":wd===6?"sat ":""}${hk==="red"?"hred ":hk==="co"?"hco ":""}"><span>${d}</span>${n?`<i>${n>3?"●●●+":"●".repeat(n)}</i>`:"<i></i>"}</button>`)}
     const dayList=schedOn(cal.sel);
     const upcoming=SCHED.filter(x=>x.date>t&&x.date!==cal.sel&&!x.done).sort(sSort).slice(0,15);
     return {title:"予定",html:`
       <div class="card"><div class="row" style="align-items:center"><button class="mini" id="prevM">‹ 前の月</button><strong class="grow" style="text-align:center;font-size:17px">${y}年${m}月</strong><button class="mini" id="nextM">次の月 ›</button></div>
         <div class="calg wd">${[...WD].map(w=>`<span>${w}</span>`).join("")}</div><div class="calg" id="calg">${cells.join("")}</div>
         ${cal.ym!==t.slice(0,7)?'<button class="link" id="thisM" style="align-self:center">今月に戻る</button>':""}</div>
-      <h2>${dLabel(cal.sel)}${cal.sel===t?"（今日）":""}の予定</h2>
+      ${holKnown(cal.ym)?'<div class="row" style="justify-content:center;gap:12px"><span class="note"><span class="sw hred"></span>土日祝</span><span class="note"><span class="sw hco"></span>会社の休日</span><button class="link" data-go="work">会社カレンダー</button></div>':""}
+      <h2>${dLabel(cal.sel)}${cal.sel===t?"（今日）":""}の予定${(k=>k==="red"?"（休日）":k==="co"?"（会社の休日）":"")(holKnown(cal.sel.slice(0,7))?dayKind(cal.sel):"")}</h2>
       ${dayList.length>1?'<span class="note">この日に回る順番です。「↑前へ」「↓後へ」で入れ替えられます。</span>':""}
       ${dayList.map((x,i)=>schedRow(x,{actions:cal.sel===t,move:dayList.length>1,num:i+1,first:i===0,last:i===dayList.length-1})).join("")||'<div class="empty" style="padding:6px 0">予定はありません</div>'}
       ${cal.sel>=t?`<button class="btn primary" data-book="${cal.sel}">${dayList.filter(x=>!x.done).length?`${dLabel(cal.sel)}の予約を組み直す`:`＋ ${dLabel(cal.sel)}の周回を予約する`}</button>`:""}
