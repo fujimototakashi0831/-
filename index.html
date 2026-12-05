@@ -201,6 +201,19 @@ const HOL_FROM="2027-01",HOL_TO="2029-01";
 function dayKind(t){const o=HOL.days[t];if(o==="work")return "";if(o==="co")return "co";
   const wd=new Date(t+"T00:00:00").getDay();if(wd===0||wd===6||HOL_NAT[t])return "red";if(HOL_CO.includes(t))return "co";return ""}
 const holKnown=ym=>ym>=HOL_FROM&&ym<=HOL_TO||Object.keys(HOL.days).some(k=>k.startsWith(ym));
+// 追加データの取り込み: new companies are added; for ones already there (same id, or same name) only empty fields and new people are filled in
+function mergeCompanies(arr){let added=0,updated=0;const names=[];
+  for(const n of arr){
+    const ex=DB.find(p=>p.id===n.id)||DB.find(p=>normQ(p.name)===normQ(n.name))||(n.matchName&&DB.find(p=>normQ(p.name)===normQ(n.matchName)));
+    if(!ex){const np=Object.assign({kana:"",address:"",tel:"",email:"",person:"",personTel:"",place:"",hours:"",truck:"",note:"",mapLink:"",people:[]},n);delete np.matchName;
+      if(!np.id||DB.some(p=>p.id===np.id))np.id="p"+Date.now().toString(36)+added;DELETED=DELETED.filter(x=>x!==np.id);DB.push(np);added++;names.push(np.name);continue}
+    let ch=false;
+    for(const k of ["kana","address","tel","email","person","personTel","place","hours","truck","mapLink"]){if(n[k]&&!ex[k]){ex[k]=n[k];ch=true}}
+    if(n.note&&!(ex.note||"").includes(n.note)){ex.note=ex.note?ex.note+"／"+n.note:n.note;ch=true}
+    for(const t of (n.also||[]))if(t!==ex.type&&!(ex.also||[]).includes(t)){ex.also=[...(ex.also||[]),t];ch=true}
+    for(const pp of (n.people||[])){ex.people=ex.people||[];const dup=ex.people.find(x=>normQ(x.name)===normQ(pp.name));if(!dup){ex.people.push(pp);ch=true}else if(pp.tel&&!dup.tel){dup.tel=pp.tel;ch=true}}
+    if(ch){updated++;names.push(ex.name)}}
+  return {added,updated,names}}
 function markDeleted(id){if(!DELETED.includes(id)){DELETED.push(id);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}}}
 const pad2=n=>String(n).padStart(2,"0");
 const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
@@ -432,6 +445,7 @@ const VIEWS={
       <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を${BOOK?"予約に":"周回に"}足す</button>
       <div class="list" id="plist"></div>
       <button class="btn primary" data-go="edit">＋ 取引先を追加</button>
+      <details class="card"><summary><strong>データを取り込む（名刺などの追加分）</strong></summary><span class="note">Claudeが作った取り込み用ファイル（.json）を選ぶと、新しい会社は追加し、すでにある会社は空いている項目と担当者だけ足します。今ある内容は消しません。</span><input type="file" id="mergeFile" accept=".json,application/json"><span class="note" id="mergeMsg"></span></details>
       <div class="foot"><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
@@ -446,6 +460,10 @@ const VIEWS={
             <button class="add${on?" on":""}" data-add="${p.id}" aria-pressed="${on}">${on?`${no}か所目 ✓`:"＋周回"}</button></div>`}).join("")||'<div class="empty">見つかりません</div>'};
         {const qi=$("#q");const upd=()=>{if(filt.q===qi.value)return;filt.q=qi.value;draw()};["input","keyup","change","compositionend","search"].forEach(ev=>qi.addEventListener(ev,upd))}
         $("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;filt.type=b.dataset.t;document.querySelectorAll("#seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()};
+        $("#mergeFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+          try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(p=>p&&p.name))throw new Error("形式が違います");const r=mergeCompanies(arr);save();draw();
+            $("#mergeMsg").textContent=`取り込みました：新しく${r.added}社、情報を足した会社${r.updated}社`+(r.names.length?`（${r.names.slice(0,8).join("、")}${r.names.length>8?" ほか":""}）`:"");toast("取り込みました")}
+          catch(err){$("#mergeMsg").textContent="読み込めませんでした："+err.message}};
         if($("#logout"))$("#logout").onclick=()=>Cloud.logout();if($("#reset"))$("#reset").onclick=()=>{DB=JSON.parse(JSON.stringify(SEED));save();ROUTE=JSON.parse(JSON.stringify(SAMPLE_ROUTE));saveRoute();render();toast("サンプルに戻しました")};
         draw();
       }};
