@@ -5,7 +5,8 @@ window.TORIHIKI_CONFIG = {
   clientId: "",
   // データを置くGoogleスプレッドシートのID（URLの /d/ と /edit の間の文字列）
   spreadsheetId: "",
-  // 会社のメールのドメイン（例: "example.co.jp"）。これ以外のGoogleアカウントは入れない。空なら制限なし
+  // 会社独自ドメインのGoogle Workspaceを使う場合だけ、そのドメイン（例: "example.co.jp"）。
+  // 個人のGmailで運用する場合は空のまま（ログインできる人はGoogle Cloudの「テストユーザー」と、シートの共有で決まる）
   allowedDomain: "",
   // アプリが使うシート（タブ）の名前（変えなくてよい。無ければ自動で作る）
   sheetName: "取引先"

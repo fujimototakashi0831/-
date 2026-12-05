@@ -421,7 +421,7 @@ function cloudFail(e){
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータを読めませんでした。</b><p class="note">退職などでアカウントが止まっている場合や、電波が届かない場合に出ます。続くときは管理者に連絡してください。</p><p class="note" style="word-break:break-all">${esc(String(e.message||e)).slice(0,300)}</p><button class="btn" onclick="location.reload()">もう一度</button></div>`;
 }
 function loginCard(){
-  $("#view").innerHTML=`<div class="card" style="margin:24px 0;text-align:center"><b>会社のGoogleアカウントでログイン</b><p class="note">取引先の情報は社内だけで共有しています。</p><button class="btn" id="glogin">Googleでログイン</button><p class="note" id="gmsg"></p></div>`;
+  $("#view").innerHTML=`<div class="card" style="margin:24px 0;text-align:center"><b>Googleアカウントでログイン</b><p class="note">取引先の情報は社内だけで共有しています。</p><button class="btn" id="glogin">Googleでログイン</button><p class="note" id="gmsg"></p></div>`;
   $("#glogin").onclick=()=>{$("#gmsg").textContent="確認しています…";Cloud.loginAndLoad().then(cloudReady).catch(e=>{if(/ログイン/.test(e.message||""))$("#gmsg").textContent=e.message;else cloudFail(e)})};
 }
 // Shown when the hourly Google login ran out while the app was open: one tap sends the unsaved edits.
@@ -435,7 +435,7 @@ function reloginBar(){
 }
 function boot(){
   if(!(window.Cloud&&Cloud.enabled)){render();return}
-  $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">会社のGoogleアカウントで確認しています…</div>';
+  $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">Googleアカウントで確認しています…</div>';
   Cloud.start({
     onStatus:st=>{if(st==="error")toast("保存できませんでした。電波の良い所で開き直してください")},
     onNeedLogin:reloginBar,
