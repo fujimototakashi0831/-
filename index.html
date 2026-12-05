@@ -132,6 +132,8 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .picked.multi{flex-direction:column;align-items:stretch;gap:6px}
 .bookbar{display:flex;gap:8px;align-items:center;background:var(--c-shz-bg);color:var(--navy);border:1px solid var(--navy);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
 details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
+.spotbtn{border-style:dashed;border-color:var(--navy);color:var(--navy)}
+.chk2{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--ink)}.chk2 input{width:20px;height:20px;flex:0 0 20px}
 .sched.numd{flex-direction:row;align-items:flex-start;gap:10px}
 .sched .tools{flex-wrap:wrap}
 .sched .open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:3px}
@@ -182,7 +184,7 @@ const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
 const addDays=(t,n)=>{const d=new Date(t+"T00:00:00");d.setDate(d.getDate()+n);return ymd(d)};
 const WD="日月火水木金土";
 const dLabel=t=>{const d=new Date(t+"T00:00:00");return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`};
-const sPlace=x=>{const p=x.pid&&P(x.pid);return p?{name:p.name,address:p.address,p}:{name:x.pname||"（場所未定）",address:x.paddr||"",p:null}};
+const sPlace=x=>{const p=x.pid&&P(x.pid);return p?{name:p.name,address:p.address,p}:{name:x.pname||"（場所未定）",address:x.paddr||"",tel:x.ptel||"",note:x.pnote||"",mapLink:x.pmap||"",p:null}};
 const sSort=(a,b)=>a.date.localeCompare(b.date)||((a.ord??1e15)-(b.ord??1e15))||(a.time||"").localeCompare(b.time||"");
 const schedOn=t=>SCHED.filter(x=>x.date===t).sort(sSort);
 const cal={sel:ymd(new Date()),ym:ymd(new Date()).slice(0,7)};
@@ -194,7 +196,7 @@ function schedRow(x,opt={}){
     <div class="name">${esc(pl.name)}</div>${loads?`<div class="sub">${loads}</div>`:""}${x.who||x.note?`<div class="sub">${x.who?"担当："+esc(x.who)+"　":""}${esc(x.note||"")}</div>`:""}</button>
     ${opt.actions||opt.move?`<div class="tools">${opt.move?`<button class="mini" data-smv="${x.id}" data-d="-1" ${opt.first?"disabled":""}>↑ 前へ</button><button class="mini" data-smv="${x.id}" data-d="1" ${opt.last?"disabled":""}>↓ 後へ</button>`:""}${opt.actions?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button><button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button>`:""}</div>`:""}</div></div>`;
 }
-const stopOf=x=>{const pl=sPlace(x);return pl.p?{pid:pl.p.id,out:x.out||"",back:x.back||""}:{pid:"x:"+x.id,tmp:{name:pl.name,address:pl.address},out:x.out||"",back:x.back||""}};
+const stopOf=x=>{const pl=sPlace(x);return pl.p?{pid:pl.p.id,out:x.out||"",back:x.back||""}:{pid:"x:"+x.id,tmp:{name:pl.name,address:pl.address,tel:pl.tel,note:pl.note,mapLink:pl.mapLink},out:x.out||"",back:x.back||""}};
 const schedInRoute=x=>{const k=stopOf(x).pid;return ROUTE.stops.some(s=>s.pid===k)};
 function schedToRoute(x){const n=stopOf(x);
   let st=ROUTE.stops.find(s=>s.pid===n.pid);
@@ -216,7 +218,7 @@ function reserve(){
   // replace what was booked for that day before (if the day was opened again to change it)
   BOOK.ids.forEach(id=>{SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id)});
   const same=SCHED.filter(y=>y.date===t);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
-  stops.forEach((st,i)=>{const it={date:t,time:ROUTE.start||"",pid:st.tmp?"":st.pid,pname:st.tmp?st.tmp.name:"",paddr:st.tmp?st.tmp.address:"",out:st.out||"",back:st.back||"",who:ROUTE.driver||"",note:"",
+  stops.forEach((st,i)=>{const it={date:t,time:ROUTE.start||"",pid:st.tmp?"":st.pid,pname:st.tmp?st.tmp.name:"",paddr:st.tmp?st.tmp.address:"",ptel:st.tmp?st.tmp.tel||"":"",pnote:st.tmp?st.tmp.note||"":"",pmap:st.tmp?st.tmp.mapLink||"":"",out:st.out||"",back:st.back||"",who:ROUTE.driver||"",note:"",
     id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+t+" "+sPlace(it).name;SCHED.push(it)});
   save();endBooking();cal.sel=t;cal.ym=t.slice(0,7);stack=[{view:"today"},{view:"cal"}];render();window.scrollTo(0,0);toast(`${dLabel(t)}に${stops.length}か所を予約しました`)}
 function moveSched(t,id,d){const items=schedOn(t);items.forEach((x,i)=>{if(x.ord!==i){x.ord=i}});const i=items.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=items.length)return;
@@ -278,7 +280,7 @@ function toggleStop(id){
   else{ROUTE.stops.push({pid:id,out:"",back:""});toast(`${ROUTE.stops.length}か所目に追加しました`)}
   saveRoute();
 }
-const SP=s=>P(s.pid)||(s.tmp?{id:s.pid,type:"その他",name:s.tmp.name,address:s.tmp.address,tmp:true}:null);
+const SP=s=>P(s.pid)||(s.tmp?{id:s.pid,type:"その他",name:s.tmp.name,address:s.tmp.address,tel:s.tmp.tel||"",note:s.tmp.note||"",mapLink:s.tmp.mapLink||"",tmp:true}:null);
 function liveStops(){return ROUTE.stops.filter(s=>SP(s))}
 // Google Maps route: from current location through every stop (destination = last stop)
 function routeUrl(stops){
@@ -357,7 +359,8 @@ const VIEWS={
       <div class="card"><div class="huge">今日の周回はまだありません</div>
       <div class="note">回る会社を選ぶと、次に行く場所・積み荷・ナビがこの画面に順番に出ます。</div>
       <button class="btn primary xl" data-go="list">行き先を選ぶ</button></div>
-      <button class="btn" data-go="list">取引先一覧を見る</button>`};
+      <button class="btn" data-go="list">取引先一覧を見る</button>
+      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）へ行く</button>`};
     const doneN=stops.filter(s=>s.done).length, next=stops.findIndex(s=>!s.done);
     const loadRows=(s,i)=>[["out","持っていく（降ろす）"],["back","持って帰る（積む）"]].filter(([k])=>s[k]).map(([k,lab])=>{const ok=!!s[k+"Ok"];return `<label class="chk${ok?" ok":""}"><input type="checkbox" data-chk="${i}" data-k="${k}" ${ok?"checked":""}><span><span class="lab">${lab}</span>${esc(s[k])}</span></label>`}).join("");
     const summary=s=>[s.out?"持っていく："+esc(s.out):"",s.back?"持って帰る："+esc(s.back):""].filter(Boolean).join("　")||"積み荷なし";
@@ -383,7 +386,8 @@ const VIEWS={
         <button class="btn primary xl" id="rep">完了報告をコピー</button>
         <button class="btn" id="fin">周回を終える</button><div id="finConfirm" hidden class="btns"><span class="note">今日の周回を消して終わりますか？</span><button class="btn" id="finYes">終える</button></div></div>`:""}
       ${cards}
-      <div class="btns"><button class="btn" data-go="route">順番・積み荷を変える</button><button class="btn" data-go="list">取引先一覧</button></div>`,
+      <div class="btns"><button class="btn" data-go="route">順番・積み荷を変える</button><button class="btn" data-go="list">取引先一覧</button></div>
+      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を足す</button>`,
       after(){
         $("#view").onclick=e=>{
           const d=e.target.closest("[data-done]"); if(d){const s=ROUTE.stops[+d.dataset.done];s.done=true;s.doneAt=Date.now();saveRoute();render();window.scrollTo(0,0);toast("完了にしました");return}
@@ -399,6 +403,7 @@ const VIEWS={
       <input id="q" type="search" placeholder="会社名・担当者・住所で検索" value="${esc(filt.q)}" aria-label="検索">
       <div class="sugg" id="sugg" hidden></div>
       <div class="seg" id="seg">${["すべて",...TYPES].map(t=>`<button type="button" aria-pressed="${filt.type===t}" data-t="${t}">${t}</button>`).join("")}</div>
+      <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を${BOOK?"予約に":"周回に"}足す</button>
       <div class="list" id="plist"></div>
       <button class="btn primary" data-go="edit">＋ 取引先を追加</button>
       <div class="foot"><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
@@ -437,9 +442,8 @@ const VIEWS={
   },
   route(){
     const stops=liveStops();
-    const tmpAdd=`<details class="card"><summary><strong>＋ 取引先にない場所を足す</strong></summary><label>場所の名前<input id="t-name" placeholder="例：〇〇倉庫"></label><label>住所<input id="t-addr" placeholder="ナビに使います"></label><button class="btn" type="button" id="t-add">この場所を足す</button></details>`;
-    const tmpWire=()=>{$("#t-add").onclick=()=>{const n=$("#t-name").value.trim(),a=$("#t-addr").value.trim();if(!n&&!a){toast("名前か住所を入れてください");return}
-      ROUTE.stops.push({pid:"x:"+Date.now().toString(36),tmp:{name:n||a,address:a},out:"",back:""});saveRoute();render();toast(`${ROUTE.stops.length}か所目に追加しました`)}};
+    const tmpAdd=`<button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を足す</button>`;
+    const tmpWire=()=>{};
     const bookDate=BOOK?`<div class="card"><label>予約する日<input id="b-date" type="date" value="${esc(BOOK.date)}"></label></div>`:"";
     const T=BOOK?"周回を予約":"周回を組む";
     if(!stops.length) return {title:T,html:`${bookDate}<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
@@ -447,7 +451,7 @@ const VIEWS={
       <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div></div>
       <h2>回る順番（${stops.length}か所）</h2>
       ${stops.map((s,i)=>{const p=SP(s);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
-        <div class="row">${chip(p.type)}<strong class="grow">${esc(p.name)}</strong></div>
+        <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong></div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
         <label>持っていく<input data-f="out" data-i="${i}" value="${esc(s.out)}" placeholder="例：校正紙、空パレット2枚"></label>
         <label>持って帰る<input data-f="back" data-i="${i}" value="${esc(s.back)}" placeholder="例：コート紙 5連"></label>
         <div class="tools"><button class="mini" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 前へ</button><button class="mini" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 後へ</button><button class="mini" data-rm="${i}">外す</button></div>
@@ -482,6 +486,39 @@ const VIEWS={
         $("#cp").onclick=()=>copy(message(),"伝言を");
         $("#clear").onclick=()=>$("#clearConfirm").hidden=false;
         $("#clearYes").onclick=()=>{ROUTE={driver:"",start:"",stops:[]};saveRoute();stack=[{view:"today"}];render();toast("周回を空にしました")};
+      }};
+  },
+  spot(){
+    const v={name:"",address:"",tel:"",note:"",mapLink:"",out:"",back:""};
+    const fi=(k,lab,ph="",type="text")=>`<label>${lab}<input id="sp-${k}" type="${type}" placeholder="${ph}"></label>`;
+    return {title:"スポットを足す",html:`
+      ${BOOK?"":`<div class="note">一覧にない、その時だけの行き先です。${liveStops().length?`今の周回（${liveStops().length}か所）の最後に足します。`:"今日の周回に足します。"}</div>`}
+      <form class="card" id="spf">
+        ${fi("name","行き先の名前","例：〇〇印刷 東京工場、〇〇様邸")}
+        <label>住所<input id="sp-address" placeholder="ナビに使います"></label>
+        <a class="btn" id="sp-check" target="_blank" rel="noopener" hidden>この住所を地図で確かめる</a>
+        <div class="row">${fi("tel","電話（任意）","","tel")}</div>
+        ${fi("note","場所・メモ（任意）","例：裏の倉庫、田中さんに渡す")}
+        ${fi("out","持っていく（降ろす）","例：校正紙")}${fi("back","持って帰る（積む）","例：コート紙 5連")}
+        ${fi("mapLink","地図リンク（任意）","住所が分からないとき：Googleマップの「共有」リンクを貼る")}
+        <label class="chk2"><input type="checkbox" id="sp-reg"><span>取引先一覧にも登録する（また行きそうなとき）</span></label>
+        <label id="sp-typew" hidden>区分<select id="sp-type">${TYPES.map(t=>`<option ${t==="その他"?"selected":""}>${t}</option>`).join("")}</select></label>
+        <button class="btn primary xl" type="submit">${BOOK?`${dLabel(BOOK.date)}の予約に足す`:"周回に足す"}</button>
+      </form>`,
+      after(){
+        const a=$("#sp-address"),chk=$("#sp-check");
+        const upd=()=>{const q=[a.value.trim(),$("#sp-name").value.trim()].filter(Boolean).join(" ");chk.hidden=!a.value.trim();chk.href=mapUrl(q)};
+        a.oninput=upd;$("#sp-name").oninput=upd;
+        $("#sp-reg").onchange=e=>$("#sp-typew").hidden=!e.target.checked;
+        $("#spf").onsubmit=e=>{e.preventDefault();
+          Object.keys(v).forEach(k=>v[k]=$("#sp-"+k).value.trim());
+          if(!v.name&&!v.address&&!v.mapLink){toast("名前か住所を入れてください");return}
+          let st;
+          if($("#sp-reg").checked){
+            const np={id:"p"+Date.now().toString(36),type:$("#sp-type").value,name:v.name||v.address,kana:"",address:v.address,tel:v.tel,email:"",person:"",personTel:"",place:v.note,hours:"",truck:"",note:"",mapLink:v.mapLink,people:[]};
+            DB.push(np);save();st={pid:np.id,out:v.out,back:v.back};
+          }else st={pid:"x:"+Date.now().toString(36),tmp:{name:v.name||v.address||"スポット",address:v.address,tel:v.tel,note:v.note,mapLink:v.mapLink},out:v.out,back:v.back};
+          ROUTE.stops.push(st);saveRoute();back();toast(`${ROUTE.stops.length}か所目に足しました`)};
       }};
   },
   cal(){
