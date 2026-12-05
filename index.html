@@ -130,6 +130,8 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .card .sched{background:var(--bg)}
 .sched.fin{opacity:.6}
 .picked.multi{flex-direction:column;align-items:stretch;gap:6px}
+.bookbar{display:flex;gap:8px;align-items:center;background:var(--c-shz-bg);color:var(--navy);border:1px solid var(--navy);border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
+details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
 .sched.numd{flex-direction:row;align-items:flex-start;gap:10px}
 .sched .tools{flex-wrap:wrap}
 .sched .open{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:3px}
@@ -203,15 +205,30 @@ function dayToRoute(t){const items=schedOn(t).filter(x=>!x.done);if(!items.lengt
   ROUTE={driver:items.find(x=>x.who)?.who||ROUTE.driver||"",start:"",stops:items.map(stopOf)};saveRoute();stack=[{view:"today"}];render();window.scrollTo(0,0);toast(`${items.length}か所の周回にしました`)}
 function dayMessage(t){const keep=ROUTE;const items=schedOn(t).filter(x=>!x.done);
   ROUTE={driver:items.find(x=>x.who)?.who||"",start:dLabel(t),stops:items.map(stopOf)};const m=message();ROUTE=keep;return m}
+function startBooking(t){
+  if(BOOK){BOOK.date=t;saveRoute();return}
+  const items=schedOn(t).filter(x=>!x.done);
+  BOOK={date:t,ids:items.map(x=>x.id),keep:ROUTE};
+  ROUTE={driver:items.find(x=>x.who)?.who||"",start:items.find(x=>x.time)?.time||"",stops:items.map(stopOf)};saveRoute()}
+function endBooking(){ROUTE=BOOK.keep;BOOK=null;try{localStorage.removeItem(BKEY)}catch(e){}}
+function reserve(){
+  const t=BOOK.date,stops=liveStops();if(!t){toast("日付を選んでください");return}
+  // replace what was booked for that day before (if the day was opened again to change it)
+  BOOK.ids.forEach(id=>{SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id)});
+  const same=SCHED.filter(y=>y.date===t);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
+  stops.forEach((st,i)=>{const it={date:t,time:ROUTE.start||"",pid:st.tmp?"":st.pid,pname:st.tmp?st.tmp.name:"",paddr:st.tmp?st.tmp.address:"",out:st.out||"",back:st.back||"",who:ROUTE.driver||"",note:"",
+    id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+t+" "+sPlace(it).name;SCHED.push(it)});
+  save();endBooking();cal.sel=t;cal.ym=t.slice(0,7);stack=[{view:"today"},{view:"cal"}];render();window.scrollTo(0,0);toast(`${dLabel(t)}に${stops.length}か所を予約しました`)}
 function moveSched(t,id,d){const items=schedOn(t);items.forEach((x,i)=>{if(x.ord!==i){x.ord=i}});const i=items.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=items.length)return;
   items[i].ord=j;items[j].ord=i;save();render()}
 function schedTodayHtml(){
   const t=ymd(new Date()),tm=addDays(t,1);const a=schedOn(t),b=schedOn(tm);
   const head=`<div class="row"><strong class="grow">予定</strong><button class="mini" data-go="cal">カレンダー</button></div>`;
   const startBtn=a.filter(x=>!x.done).length&&!liveStops().length?`<button class="btn primary xl" data-dayroute="${t}">今日の予定（${a.filter(x=>!x.done).length}か所）で周回を始める</button>`:"";
-  if(!a.length&&!b.length)return `<div class="card">${head}<span class="note">今日・明日の予定はありません。</span><button class="btn" data-go="sedit">＋ 予定を入れる</button></div>`;
+  if(!a.length&&!b.length)return `<div class="card">${head}<span class="note">今日・明日の予定はありません。</span><button class="btn" data-go="cal">＋ 先の日の周回を予約する（日付を選ぶ）</button></div>`;
   return `<div class="card">${head}${a.length?`<span class="eyebrow">今日 ${dLabel(t)}</span>${startBtn}${a.map((x,i)=>schedRow(x,{actions:true,num:i+1})).join("")}`:""}
-    ${b.length?`<span class="eyebrow">明日 ${dLabel(tm)}</span>${b.map((x,i)=>schedRow(x,{num:i+1})).join("")}`:""}</div>`;
+    ${b.length?`<span class="eyebrow">明日 ${dLabel(tm)}</span>${b.map((x,i)=>schedRow(x,{num:i+1})).join("")}`:""}
+    <button class="btn" data-go="cal">＋ 先の日の周回を予約する（日付を選ぶ）</button></div>`;
 }
 
 // ---------- helpers ----------
@@ -251,7 +268,10 @@ if(!ROUTE||!Array.isArray(ROUTE.stops)) ROUTE=JSON.parse(JSON.stringify(SAMPLE_R
 // older saved stops had kind+what: move them into 持っていく/持って帰る
 ROUTE.stops.forEach(s=>{if(s.out===undefined&&s.back===undefined){s.out=s.kind==="配達"?(s.what||""):"";s.back=s.kind==="配達"?"":(s.what||"")}delete s.kind;delete s.what});
 const stopLabel=s=>s.out&&s.back?"配達・引取":s.out?"配達":s.back?"引取":"立ち寄り";
-function saveRoute(){try{localStorage.setItem(RKEY,JSON.stringify(ROUTE))}catch(e){}}
+// 予約モード: the same 周回 screens build a round for another day; today's round waits in BOOK.keep
+const BKEY="torihiki-book-v1";
+let BOOK=null;try{const b=JSON.parse(localStorage.getItem(BKEY)||"null");if(b&&b.date&&b.route){BOOK={date:b.date,ids:b.ids||[],keep:ROUTE};ROUTE=b.route}}catch(e){}
+function saveRoute(){try{if(BOOK)localStorage.setItem(BKEY,JSON.stringify({date:BOOK.date,ids:BOOK.ids,route:ROUTE}));else localStorage.setItem(RKEY,JSON.stringify(ROUTE))}catch(e){}}
 const inRoute=id=>ROUTE.stops.some(s=>s.pid===id);
 function toggleStop(id){
   if(inRoute(id)){ROUTE.stops=ROUTE.stops.filter(s=>s.pid!==id);toast("周回から外しました")}
@@ -305,6 +325,8 @@ document.addEventListener("click",e=>{
   const c=e.target.closest("[data-copy]"); if(c){copy(c.dataset.copy,c.dataset.label);return}
   const a=e.target.closest("[data-add]"); if(a){toggleStop(a.dataset.add);render();return}
   const sr=e.target.closest("[data-sroute]"); if(sr){const x=SCHED.find(y=>y.id===sr.dataset.sroute);if(x){schedToRoute(x);render()}return}
+  const bk=e.target.closest("[data-book]"); if(bk){const t=bk.dataset.book;startBooking(t);stack=[{view:"today"},{view:liveStops().length?"route":"list"}];render();window.scrollTo(0,0);return}
+  const bc=e.target.closest("[data-bookcancel]"); if(bc){if(!bc.dataset.ok){bc.dataset.ok="1";bc.textContent="予約をやめますか？もう一度押すとやめます";return}endBooking();stack=[{view:"today"}];render();toast("予約をやめました");return}
   const sm=e.target.closest("[data-smv]"); if(sm){const x=SCHED.find(y=>y.id===sm.dataset.smv);if(x)moveSched(x.date,x.id,+sm.dataset.d);return}
   const sdr=e.target.closest("[data-dayroute]"); if(sdr){const t=sdr.dataset.dayroute;if(liveStops().some(s=>!s.done)&&!sdr.dataset.ok){sdr.dataset.ok="1";sdr.textContent="今の周回を置き換えます。もう一度押してください";return}dayToRoute(t);return}
   const sdm=e.target.closest("[data-daymsg]"); if(sdm){copy(dayMessage(sdm.dataset.daymsg),"伝言を");return}
@@ -319,12 +341,16 @@ function render(){
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
   $("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
-  $("#barBtn").textContent=`周回 ${n}か所 → 順番と積み荷を決める`;
+  $("#barBtn").textContent=BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`周回 ${n}か所 → 順番と積み荷を決める`;
+  if(BOOK&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${dLabel(BOOK.date)}の周回を予約しています</span><button class="mini" data-bookcancel="1">やめる</button></div>`);
 }
 $("#barBtn").onclick=()=>go("route");
 
 const VIEWS={
   today(){
+    if(BOOK) return {title:"今日の周回",html:`<div class="card now"><span class="eyebrow">予約の途中です</span><div class="huge">${dLabel(BOOK.date)}の周回</div>
+      <div class="note">行き先 ${liveStops().length}か所。続けて組むか、やめるか選んでください。今日の周回はそのまま残っています。</div>
+      <button class="btn primary xl" data-go="${liveStops().length?"route":"list"}">予約の続きを組む</button><button class="btn" data-bookcancel="1">予約をやめる</button></div>`};
     const stops=liveStops(); ROUTE.stops=stops;
     if(!stops.length) return {title:"今日の周回",html:`
       ${schedTodayHtml()}
@@ -411,9 +437,14 @@ const VIEWS={
   },
   route(){
     const stops=liveStops();
-    if(!stops.length) return {title:"周回を組む",html:`<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>`,after(){$("#toList").onclick=back}};
-    return {title:"周回を組む",html:`
-      <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="例：今日13時"></label></div></div>
+    const tmpAdd=`<details class="card"><summary><strong>＋ 取引先にない場所を足す</strong></summary><label>場所の名前<input id="t-name" placeholder="例：〇〇倉庫"></label><label>住所<input id="t-addr" placeholder="ナビに使います"></label><button class="btn" type="button" id="t-add">この場所を足す</button></details>`;
+    const tmpWire=()=>{$("#t-add").onclick=()=>{const n=$("#t-name").value.trim(),a=$("#t-addr").value.trim();if(!n&&!a){toast("名前か住所を入れてください");return}
+      ROUTE.stops.push({pid:"x:"+Date.now().toString(36),tmp:{name:n||a,address:a},out:"",back:""});saveRoute();render();toast(`${ROUTE.stops.length}か所目に追加しました`)}};
+    const bookDate=BOOK?`<div class="card"><label>予約する日<input id="b-date" type="date" value="${esc(BOOK.date)}"></label></div>`:"";
+    const T=BOOK?"周回を予約":"周回を組む";
+    if(!stops.length) return {title:T,html:`${bookDate}<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
+    return {title:T,html:`${bookDate}
+      <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div></div>
       <h2>回る順番（${stops.length}か所）</h2>
       ${stops.map((s,i)=>{const p=SP(s);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
         <div class="row">${chip(p.type)}<strong class="grow">${esc(p.name)}</strong></div>
@@ -422,7 +453,8 @@ const VIEWS={
         <div class="tools"><button class="mini" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 前へ</button><button class="mini" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 後へ</button><button class="mini" data-rm="${i}">外す</button></div>
       </div></div>`}).join("")}
       <button class="btn" id="more">＋ 行き先を足す</button>
-      <button class="btn primary" id="goRun">この順番で今日の周回にする</button>
+      ${tmpAdd}
+      ${BOOK?`<button class="btn primary xl" id="reserve">この内容で ${dLabel(BOOK.date)} に予約する</button>`:`<button class="btn primary" id="goRun">この順番で今日の周回にする</button>`}
       <div class="tag card"><strong>ルート</strong><span class="note">今いる場所から、上の順番で全部回るルートをGoogleマップで開きます。</span>
         <a class="btn kraft" id="mapLink" href="${routeUrl(stops)}" target="_blank" rel="noopener">ルートを地図で開く</a>
         ${stops.length>4?'<span class="note">スマホのGoogleマップは経由地が多いと一部しか表示されないことがあります。</span>':""}</div>
@@ -443,7 +475,10 @@ const VIEWS={
           const r=e.target.closest("[data-rm]"); if(r){ROUTE.stops.splice(+r.dataset.rm,1);saveRoute();render();return}
         };
         $("#more").onclick=()=>{stack=[{view:"today"},{view:"list"}];render();window.scrollTo(0,0)};
-        $("#goRun").onclick=()=>{stack=[{view:"today"}];render();window.scrollTo(0,0)};
+        if($("#goRun"))$("#goRun").onclick=()=>{stack=[{view:"today"}];render();window.scrollTo(0,0)};
+        if($("#reserve"))$("#reserve").onclick=reserve;
+        if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute();render()};
+        tmpWire();
         $("#cp").onclick=()=>copy(message(),"伝言を");
         $("#clear").onclick=()=>$("#clearConfirm").hidden=false;
         $("#clearYes").onclick=()=>{ROUTE={driver:"",start:"",stops:[]};saveRoute();stack=[{view:"today"}];render();toast("周回を空にしました")};
@@ -463,7 +498,7 @@ const VIEWS={
       <h2>${dLabel(cal.sel)}${cal.sel===t?"（今日）":""}の予定</h2>
       ${dayList.length>1?'<span class="note">この日に回る順番です。「↑前へ」「↓後へ」で入れ替えられます。</span>':""}
       ${dayList.map((x,i)=>schedRow(x,{actions:cal.sel===t,move:dayList.length>1,num:i+1,first:i===0,last:i===dayList.length-1})).join("")||'<div class="empty" style="padding:6px 0">予定はありません</div>'}
-      <button class="btn ${dayList.length?"":"primary"}" data-go="sedit" data-arg="d:${cal.sel}">＋ ${dLabel(cal.sel)}に行き先を足す</button>
+      ${cal.sel>=t?`<button class="btn primary" data-book="${cal.sel}">${dayList.filter(x=>!x.done).length?`${dLabel(cal.sel)}の予約を組み直す`:`＋ ${dLabel(cal.sel)}の周回を予約する`}</button>`:""}
       ${dayList.filter(x=>!x.done).length?`<div class="tag card"><strong>この日の周回</strong>
         ${(()=>{const u=routeUrl(dayList.filter(x=>!x.done).map(stopOf));return u?`<a class="btn kraft" href="${u}" target="_blank" rel="noopener">この順番のルートを地図で開く</a>`:""})()}
         <button class="btn" data-daymsg="${cal.sel}">ドライバーへの伝言をコピー</button>
