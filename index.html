@@ -305,7 +305,7 @@ function message(){
     p.note?`　メモ：${p.note}`:"",
     (c=>c.name?`　先方：${c.name} ${c.tel||p.tel}`:(c.tel?`　電話：${c.tel}`:""))(contact(p))
   ].filter(Boolean).join("\n")}).join("\n\n");
-  return `${head}\n\n${body}\n\nルート（地図）：\n${routeUrl(stops)}`;
+  return `${head}\n\n${body}`;
 }
 
 // 完了報告 (driver -> office)
