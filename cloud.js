@@ -120,6 +120,16 @@
   window.Cloud = {
     enabled,
     get user() { return user.name || user.email; },
+    get email() { return user.email; },
+    // Re-read the sheet (when the app comes back to the front), unless an edit of ours is still waiting.
+    async pull() {
+      if (!enabled || !valid() || pending) return false;
+      const { map, deleted } = await readRows();
+      if (pending) return false;
+      lastJson = { ...map };
+      handlers.onSynced && handlers.onSynced(Object.values(map).map(j => JSON.parse(j)), deleted);
+      return true;
+    },
     get signedIn() { return valid(); },
     // Returns {companies, deleted} when a saved login is still valid, or null when a tap on
     // "Googleでログイン" is needed first (then call loginAndLoad from that tap).
@@ -147,6 +157,8 @@
       keepPending();
       return login();
     },
+    // Send waiting edits now (before telling someone to look at them).
+    async flushNow() { clearTimeout(timer); await flush(); },
     // Debounced: several edits in a row are sent once.
     save(companies, deleted) {
       if (!enabled) return;

@@ -165,6 +165,7 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 
 <script src="config.js"></script>
 <script src="cloud.js"></script>
+<script src="push.js"></script>
 <script>
 // ---------- sample data (fictional) ----------
 const TYPES=["外注先","仕入先","得意先","その他"];
@@ -191,8 +192,50 @@ SCHED=SCHED.filter(x=>!DELETED.includes(x.id));
 const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
-function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x));SCHED=all.filter(isS);HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[])],DELETED)}
+// お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
+const isM=x=>/^(sub|msg|key):/.test(String(x&&x.id));
+const MKEY="torihiki-misc-v1";
+let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
+MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
+const myEmail=()=>(window.Cloud&&Cloud.enabled&&Cloud.email)||"";
+const inbox=()=>MISC.filter(x=>String(x.id).startsWith("msg:")&&x.to&&x.to===myEmail()&&!x.read).sort((a,b)=>b.at-a.at);
+const recips=()=>MISC.filter(x=>String(x.id).startsWith("sub:")&&(x.subs||[]).length).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"));
+const pushKey=()=>MISC.find(x=>x.id==="key:push");
+function setBadge(){const n=inbox().length;try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
+function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
+async function ensureKey(){let k=pushKey();if(k&&k.pub&&k.jwk)return k;const nk=await Push.newKeys();if(!k){k={id:"key:push",name:"お知らせの鍵（消さないでください）",relay:""};MISC.push(k)}Object.assign(k,nk);save();return k}
+// 周回が届いた（このアカウント宛て）
+function inboxHtml(){const m=inbox();if(!m.length)return "";
+  return m.slice(0,3).map(x=>{const st=x.stops||[];const names=st.map(s=>(SP(s)||{}).name).filter(Boolean);
+    return `<div class="card now"><span class="eyebrow">お知らせ　${esc(x.from||"")}さんから</span><div class="huge">周回が届きました</div>
+    <div class="note">${x.at?hhmm(x.at)+"　":""}${st.length}か所：${esc(names.slice(0,4).join(" → "))}${names.length>4?" ほか":""}</div>
+    <button class="btn primary xl" data-msgrun="${x.id}">この周回を始める</button>
+    <div class="btns"><button class="btn" data-msgview="${x.id}">伝言を見る</button><button class="btn" data-msgok="${x.id}">確認した（消す）</button></div>
+    <pre class="msg" data-msgtext="${x.id}" hidden>${esc(x.text||"")}</pre></div>`}).join("")+(m.length>3?`<div class="note">ほかに${m.length-3}件あります</div>`:"")}
+function pushPromptHtml(){if(!(window.Cloud&&Cloud.enabled)||localStorage.getItem("torihiki-push-v1"))return "";
+  return `<div class="card"><strong>お知らせ</strong><span class="note">周回が送られてきたときに、このスマホにお知らせとアイコンの数字（バッジ）を出せます。</span><button class="btn" data-pushon="1">このスマホでお知らせを受け取る</button></div>`}
+async function pushOn(){try{const em=myEmail();if(!em)throw new Error("ログインしてから押してください");const k=await ensureKey();const sub=await Push.subscribe(k.pub);
+  let r=MISC.find(x=>x.id==="sub:"+em);if(!r){r={id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]};MISC.push(r)}
+  r.subs=(r.subs||[]).filter(x=>x.endpoint!==sub.endpoint);r.subs.push({endpoint:sub.endpoint,keys:sub.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()});r.subs=r.subs.slice(-4);
+  save();try{localStorage.setItem("torihiki-push-v1","1")}catch(e){}render();toast("お知らせを受け取れるようにしました")}catch(err){console.error(err);toast(err.message||"できませんでした")}}
+async function sendRoute(){const to=$("#to").value;const r=recips().find(x=>x.email===to);if(!r)return;
+  const btn=$("#sendR");btn.disabled=true;btn.textContent="送っています…";
+  const stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tmp)o.tmp=s.tmp;return o});
+  if(!ROUTE.driver){ROUTE.driver=r.name;saveRoute()}
+  const now=Date.now();
+  MISC.filter(x=>String(x.id).startsWith("msg:")&&now-(x.at||0)>30*864e5).forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // clean up after 30 days
+  const m={id:"msg:"+now.toString(36)+Math.random().toString(36).slice(2,6),name:`周回 → ${r.name}さん`,to:r.email,toName:r.name,from:Cloud.user,at:now,date:ymd(new Date()),driver:ROUTE.driver,start:ROUTE.start,stops,text:message(),read:false};
+  MISC.push(m);save();
+  let note="相手がアプリを開くと表示されます。";
+  try{await Cloud.flushNow()}catch(e){}
+  const k=pushKey();
+  if(k&&k.relay&&k.jwk){try{const unread=MISC.filter(x=>String(x.id).startsWith("msg:")&&x.to===r.email&&!x.read).length;
+    const codes=await Push.send(k.relay,k,r.subs,{title:"周回が届きました",body:`${Cloud.user}さんから ${stops.length}か所（最初：${(SP(stops[0])||{}).name||""}）`,badge:unread,tag:m.id});
+    const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
+    note=codes.some(c=>c>=200&&c<300)?"お知らせも届けました。":"お知らせは届きませんでした（相手がアプリを開くと表示されます）。"}
+    catch(err){console.error(err);note="お知らせを送れませんでした（相手がアプリを開くと表示されます）。"}}
+  btn.disabled=false;btn.textContent="この周回を送る";toast(`${r.name}さんに送りました。${note}`)}
 // 祝日 (weekday ones; 土日 are always off) and 会社独自の休日, from the company's 2027 and 2028 calendar PDFs (2027/1〜2029/1)
 const HOL_NAT={"2027-01-01":"元日","2027-01-11":"成人の日","2027-02-11":"建国記念の日","2027-02-23":"天皇誕生日","2027-03-22":"振替休日","2027-04-29":"昭和の日","2027-05-03":"憲法記念日","2027-05-04":"みどりの日","2027-05-05":"こどもの日","2027-07-19":"海の日","2027-08-11":"山の日","2027-09-20":"敬老の日","2027-09-23":"秋分の日","2027-10-11":"スポーツの日","2027-11-03":"文化の日","2027-11-23":"勤労感謝の日","2028-01-10":"成人の日","2028-02-11":"建国記念の日","2028-02-23":"天皇誕生日","2028-03-20":"春分の日","2028-05-03":"憲法記念日","2028-05-04":"みどりの日","2028-05-05":"こどもの日","2028-07-17":"海の日","2028-08-11":"山の日","2028-09-18":"敬老の日","2028-09-22":"秋分の日","2028-10-09":"スポーツの日","2028-11-03":"文化の日","2028-11-23":"勤労感謝の日","2029-01-01":"元日","2029-01-08":"成人の日"};
 const HOL_CO=["2027-04-30","2027-08-12","2027-08-13","2027-12-30","2027-12-31","2028-01-03","2028-05-01","2028-05-02","2028-08-14","2028-08-15","2029-01-02","2029-01-03","2029-01-04","2029-01-05"];
@@ -370,6 +413,11 @@ document.addEventListener("click",e=>{
   const sdr=e.target.closest("[data-dayroute]"); if(sdr){const t=sdr.dataset.dayroute;if(liveStops().some(s=>!s.done)&&!sdr.dataset.ok){sdr.dataset.ok="1";sdr.textContent="今の周回を置き換えます。もう一度押してください";return}dayToRoute(t);return}
   const sdm=e.target.closest("[data-daymsg]"); if(sdm){copy(dayMessage(sdm.dataset.daymsg),"伝言を");return}
   const sd=e.target.closest("[data-sdone]"); if(sd){const x=SCHED.find(y=>y.id===sd.dataset.sdone);if(x){x.done=!x.done;save();render()}return}
+  const mr=e.target.closest("[data-msgrun]"); if(mr){const x=MISC.find(y=>y.id===mr.dataset.msgrun);if(!x)return;if(liveStops().some(s=>!s.done)&&!mr.dataset.ok){mr.dataset.ok="1";mr.textContent="今の周回を置き換えます。もう一度押してください";return}
+    ROUTE={driver:x.driver||"",start:x.start||"",stops:JSON.parse(JSON.stringify(x.stops||[]))};saveRoute();x.read=true;x.readAt=Date.now();save();setBadge();stack=[{view:"today"}];render();window.scrollTo(0,0);toast("周回を始めます");return}
+  const mv=e.target.closest("[data-msgview]"); if(mv){const pre=document.querySelector(`[data-msgtext="${mv.dataset.msgview}"]`);if(pre)pre.hidden=!pre.hidden;return}
+  const mo=e.target.closest("[data-msgok]"); if(mo){const x=MISC.find(y=>y.id===mo.dataset.msgok);if(x){x.read=true;x.readAt=Date.now();save();setBadge();render()}return}
+  const po=e.target.closest("[data-pushon]"); if(po){pushOn();return}
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
 });
 function render(){
@@ -392,13 +440,15 @@ const VIEWS={
       <button class="btn primary xl" data-go="${liveStops().length?"route":"list"}">予約の続きを組む</button><button class="btn" data-bookcancel="1">予約をやめる</button></div>`};
     const stops=liveStops(); ROUTE.stops=stops;
     if(!stops.length) return {title:"今日の周回",html:`
+      ${inboxHtml()}
       ${schedTodayHtml()}
       <div class="card"><div class="huge">今日の周回はまだありません</div>
       <div class="note">回る会社を選ぶと、次に行く場所・積み荷・ナビがこの画面に順番に出ます。</div>
       <button class="btn primary xl" data-go="list">行き先を選ぶ</button></div>
       <button class="btn" data-go="list">取引先一覧を見る</button>
       <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）へ行く</button>
-      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>`};
+      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>
+      ${pushPromptHtml()}`};
     const doneN=stops.filter(s=>s.done).length, next=stops.findIndex(s=>!s.done);
     const loadRows=(s,i)=>[["out","持っていく（降ろす）"],["back","持って帰る（積む）"]].filter(([k])=>s[k]).map(([k,lab])=>{const ok=!!s[k+"Ok"];return `<label class="chk${ok?" ok":""}"><input type="checkbox" data-chk="${i}" data-k="${k}" ${ok?"checked":""}><span><span class="lab">${lab}</span>${esc(s[k])}</span></label>`}).join("");
     const summary=s=>[s.out?"持っていく："+esc(s.out):"",s.back?"持って帰る："+esc(s.back):""].filter(Boolean).join("　")||"積み荷なし";
@@ -416,6 +466,7 @@ const VIEWS={
         <button class="btn done xl" data-done="${i}">ここは完了</button></div>`}).join("");
     const allDone=next===-1;
     return {title:"今日の周回",html:`
+      ${inboxHtml()}
       <div class="card"><div class="row"><strong class="grow">${ROUTE.driver?esc(ROUTE.driver)+"さん　":""}${ROUTE.start?esc(ROUTE.start)+"出発":""}</strong><span class="note" style="font-variant-numeric:tabular-nums">完了 ${doneN} / ${stops.length}</span></div>
         <div class="prog"><i style="width:${Math.round(doneN/stops.length*100)}%"></i></div>
         ${!allDone?`<a class="btn" href="${routeUrl(stops.filter(s=>!s.done))}" target="_blank" rel="noopener">残り${stops.length-doneN}か所のルートを地図で見る</a>`:""}</div>
@@ -426,7 +477,8 @@ const VIEWS={
       ${cards}
       <div class="btns"><button class="btn" data-go="route">順番・積み荷を変える</button><button class="btn" data-go="list">取引先一覧</button></div>
       <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を足す</button>
-      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>`,
+      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>
+      ${pushPromptHtml()}`,
       after(){
         $("#view").onclick=e=>{
           const d=e.target.closest("[data-done]"); if(d){const s=ROUTE.stops[+d.dataset.done];s.done=true;s.doneAt=Date.now();saveRoute();render();window.scrollTo(0,0);toast("完了にしました");return}
@@ -446,6 +498,11 @@ const VIEWS={
       <div class="list" id="plist"></div>
       <button class="btn primary" data-go="edit">＋ 取引先を追加</button>
       <details class="card"><summary><strong>データを取り込む（名刺などの追加分）</strong></summary><span class="note">Claudeが作った取り込み用ファイル（.json）を選ぶと、新しい会社は追加し、すでにある会社は空いている項目と担当者だけ足します。今ある内容は消しません。</span><input type="file" id="mergeFile" accept=".json,application/json"><span class="note" id="mergeMsg"></span></details>
+      ${window.Cloud&&Cloud.enabled?(()=>{const mine=MISC.find(x=>x.id==="sub:"+myEmail());const on=!!localStorage.getItem("torihiki-push-v1");return `<details class="card"><summary><strong>お知らせ（周回を送る・受け取る）</strong></summary>
+        <span class="note">この端末：${on?"受け取る設定済み":"まだ受け取らない"}</span><button class="btn" data-pushon="1">${on?"この端末を登録し直す":"この端末でお知らせを受け取る"}</button>
+        ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
+        <span class="note">受け取る人：${recips().map(r=>esc(r.name)).join("、")||"まだいません"}</span>
+        <label>通知の送信役のURL（管理者が1回だけ入れます）<input id="relayUrl" value="${esc((pushKey()||{}).relay||"")}" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn" id="relaySave">送信役のURLを保存</button></details>`})():""}
       <div class="foot"><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
@@ -464,6 +521,8 @@ const VIEWS={
           try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(p=>p&&p.name))throw new Error("形式が違います");const r=mergeCompanies(arr);save();draw();
             $("#mergeMsg").textContent=`取り込みました：新しく${r.added}社、情報を足した会社${r.updated}社`+(r.names.length?`（${r.names.slice(0,8).join("、")}${r.names.length>8?" ほか":""}）`:"");toast("取り込みました")}
           catch(err){$("#mergeMsg").textContent="読み込めませんでした："+err.message}};
+        if($("#pushName"))$("#pushName").onchange=e=>{const mine=MISC.find(x=>x.id==="sub:"+myEmail());if(mine&&e.target.value.trim()){mine.name=e.target.value.trim();save();toast("名前を変えました")}};
+        if($("#relaySave"))$("#relaySave").onclick=async()=>{const v=$("#relayUrl").value.trim();if(v&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(v)){toast("https://script.google.com/…/exec の形のURLを入れてください");return}const k=await ensureKey();k.relay=v;save();toast(v?"送信役のURLを保存しました":"送信役のURLを消しました")};
         if($("#logout"))$("#logout").onclick=()=>Cloud.logout();if($("#reset"))$("#reset").onclick=()=>{DB=JSON.parse(JSON.stringify(SEED));save();ROUTE=JSON.parse(JSON.stringify(SAMPLE_ROUTE));saveRoute();render();toast("サンプルに戻しました")};
         draw();
       }};
@@ -506,6 +565,9 @@ const VIEWS={
       <div class="tag card"><strong>ルート</strong><span class="note">今いる場所から、上の順番で全部回るルートをGoogleマップで開きます。</span>
         <a class="btn kraft" id="mapLink" href="${routeUrl(stops)}" target="_blank" rel="noopener">ルートを地図で開く</a>
         ${stops.length>4?'<span class="note">スマホのGoogleマップは経由地が多いと一部しか表示されないことがあります。</span>':""}</div>
+      ${window.Cloud&&Cloud.enabled&&!BOOK?`<div class="card"><strong>アプリでドライバーに送る</strong><span class="note">送った相手のスマホにお知らせが届き、アプリを開くとこの周回をそのまま始められます。</span>
+        ${recips().length?`<label>送る相手<select id="to">${recips().map(r=>`<option value="${esc(r.email)}">${esc(r.name)}</option>`).join("")}</select></label><button class="btn primary xl" id="sendR">この周回を送る</button>`:`<span class="note">受け取る人がまだいません。ドライバーのスマホでアプリを開き、「このスマホでお知らせを受け取る」を押してもらってください。</span>`}
+        ${pushKey()&&pushKey().relay?"":`<span class="note">通知の送信役がまだ設定されていません。送った周回は、相手がアプリを開いたときに表示されます。</span>`}</div>`:""}
       <div class="card"><strong>ドライバーにLINE等で送る場合の伝言</strong><pre class="msg" id="msg"></pre>
         <button class="btn primary" id="cp">伝言をコピー</button>
         <button class="btn" id="clear">周回を空にする</button>
@@ -528,6 +590,7 @@ const VIEWS={
         if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute();render()};
         tmpWire();
         $("#cp").onclick=()=>copy(message(),"伝言を");
+        if($("#sendR"))$("#sendR").onclick=sendRoute;
         $("#clear").onclick=()=>$("#clearConfirm").hidden=false;
         $("#clearYes").onclick=()=>{ROUTE={driver:"",start:"",stops:[]};saveRoute();stack=[{view:"today"}];render();toast("周回を空にしました")};
       }};
@@ -770,6 +833,9 @@ function reloginBar(){
   d.querySelector("button").onclick=()=>Cloud.relogin().then(()=>{d.remove();toast("保存しました")}).catch(e=>toast(e.message||"ログインできませんでした"));
   document.body.appendChild(d);
 }
+// back to the front: read the sheet again, so a 周回 sent a moment ago shows up
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!(window.Cloud&&Cloud.enabled&&Cloud.signedIn))return;
+  Cloud.pull().then(ok=>{const v=(stack[stack.length-1]||{}).view;if(ok&&["today","list","partner","cal","work"].includes(v))render()}).catch(()=>{})});
 function boot(){
   if(!(window.Cloud&&Cloud.enabled)){render();return}
   $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">Googleアカウントで確認しています…</div>';
