@@ -422,6 +422,7 @@ document.addEventListener("click",e=>{
 });
 function render(){
   const cur=stack[stack.length-1];
+  try{sessionStorage.setItem("torihiki-stack-v1",JSON.stringify(stack))}catch(e){}
   $("#backSlot").innerHTML=stack.length>1?`<button class="back" id="backBtn">‹ 戻る</button>`:"";
   if(stack.length>1) $("#backBtn").onclick=back;
   const r=VIEWS[cur.view](cur.arg);
@@ -806,8 +807,12 @@ const VIEWS={
       }};
   }
 };
+// after the no-tap Google sign-in (or an app update) the page reloads: go back to the screen the person was on
+function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki-stack-v1")||"null");if(!Array.isArray(st)||!st.length||st[0].view!=="today")return;
+  while(st.length>1&&["edit","sedit","spot"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
+const editing=()=>["edit","sedit","spot"].includes((stack[stack.length-1]||{}).view);
 function cloudReady(r){
-  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}render();return}
+  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}restoreStack();render();return}
   // The sheet is still empty: the admin loads the first data file once.
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
   $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -834,14 +839,16 @@ function reloginBar(){
   document.body.appendChild(d);
 }
 // back to the front: read the sheet again, so a 周回 sent a moment ago shows up
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!(window.Cloud&&Cloud.enabled&&Cloud.signedIn))return;
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!(window.Cloud&&Cloud.enabled))return;
+  if(!editing()&&Cloud.renewIfNeeded())return; // the 1-hour Google login is (nearly) used up: renew it now, no tap needed
+  if(!Cloud.signedIn)return;
   Cloud.pull().then(ok=>{const v=(stack[stack.length-1]||{}).view;if(ok&&["today","list","partner","cal","work"].includes(v))render()}).catch(()=>{})});
 function boot(){
   if(!(window.Cloud&&Cloud.enabled)){render();return}
   $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">Googleアカウントで確認しています…</div>';
   Cloud.start({
     onStatus:st=>{if(st==="error")toast("保存できませんでした。電波の良い所で開き直してください")},
-    onNeedLogin:reloginBar,
+    onNeedLogin:()=>{if(!editing()&&Cloud.renewIfNeeded())return;reloginBar()}, // not typing: renew right away (no tap when Google allows)
     // Edits from other people that came back with the save: keep them, without redrawing mid-edit.
     onSynced:(rows,deleted)=>{DELETED=deleted;splitRows(rows);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
     onError:e=>console.error(e)

@@ -12,6 +12,9 @@
   const API = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(C.spreadsheetId || "");
   const TAB = C.sheetName || "取引先";
   const TOK = "torihiki-gtoken-v1", STATE = "torihiki-gstate-v1", PEND = "torihiki-gpending-v1";
+  // HINT = the account used last time (kept after the 1-hour token runs out), SILENT = when a no-tap sign-in was last tried
+  const HINT = "torihiki-ghint-v1", SILENT = "torihiki-gsilent-v1";
+  const getHint = () => { try { return localStorage.getItem(HINT) || (JSON.parse(localStorage.getItem(TOK) || "null") || {}).hint || ""; } catch (e) { return ""; } };
   const REDIRECT = location.origin + location.pathname;
   let tok = null, user = { name: "", email: "" }, authError = "";
   let lastJson = {};    // id -> JSON as last read from / written to the sheet (to know what this device changed)
@@ -21,18 +24,21 @@
   function keepPending() { try { if (pending) localStorage.setItem(PEND, JSON.stringify({ job: pending, last: lastJson })); else localStorage.removeItem(PEND); } catch (e) {} }
 
   function loadTok() { try { const t = JSON.parse(localStorage.getItem(TOK) || "null"); if (t && t.exp > Date.now() + 60000) return t; } catch (e) {} return null; }
-  function storeTok(t) { tok = t; try { localStorage.setItem(TOK, JSON.stringify(t)); } catch (e) {} }
+  function storeTok(t) { tok = t; try { localStorage.setItem(TOK, JSON.stringify(t)); if (t.hint) localStorage.setItem(HINT, t.hint); } catch (e) {} }
   function clearTok() { tok = null; try { localStorage.removeItem(TOK); } catch (e) {} }
   const valid = () => tok && tok.exp > Date.now() + 60000;
 
   // Leaves the page for Google's sign-in screen; Google sends the browser back here with
   // #access_token=... in the address, which takeRedirect() reads when the app starts again.
-  function login() {
+  // silent = prompt=none: Google sends the browser straight back with a new token, with no screen and no tap,
+  // as long as the person is still signed in to Google on this phone and the app is still allowed.
+  function login(silent) {
     const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    try { localStorage.setItem(STATE, state); } catch (e) {}
-    const hint = (tok && tok.hint) || (loadTok() || {}).hint || "";
+    try { localStorage.setItem(STATE, state); if (silent) localStorage.setItem(SILENT, String(Date.now())); } catch (e) {}
+    const hint = (tok && tok.hint) || getHint();
     const q = new URLSearchParams({ client_id: C.clientId, redirect_uri: REDIRECT, response_type: "token", scope: SCOPE, include_granted_scopes: "true", state });
-    if (hint) q.set("login_hint", hint); else q.set("prompt", "select_account");
+    if (hint) q.set("login_hint", hint);
+    if (silent) q.set("prompt", "none"); else if (!hint) q.set("prompt", "select_account");
     if (C.allowedDomain) q.set("hd", C.allowedDomain);
     location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + q.toString());
     return new Promise(() => {}); // the page is leaving
@@ -42,10 +48,19 @@
     const h = new URLSearchParams(location.hash.slice(1));
     history.replaceState(null, "", location.pathname + location.search);
     let want = ""; try { want = localStorage.getItem(STATE) || ""; localStorage.removeItem(STATE); } catch (e) {}
-    if (h.get("error")) { authError = "ログインできませんでした（" + h.get("error") + "）"; return; }
+    if (h.get("error")) {
+      // a no-tap try that Google could not answer silently: just show the sign-in button, no error message
+      if (/login_required|interaction_required|consent_required|account_selection_required/.test(h.get("error"))) return;
+      authError = "ログインできませんでした（" + h.get("error") + "）"; return;
+    }
     if (!want || h.get("state") !== want) { authError = "ログインをやり直してください"; return; }
-    storeTok({ access: h.get("access_token"), exp: Date.now() + (Number(h.get("expires_in")) || 3600) * 1000, hint: (loadTok() || {}).hint || "" });
+    storeTok({ access: h.get("access_token"), exp: Date.now() + (Number(h.get("expires_in")) || 3600) * 1000, hint: getHint() });
+    try { localStorage.removeItem(SILENT); } catch (e) {}
   }
+
+  // try the no-tap sign-in at most once a minute (if Google says no, the button is shown instead of looping)
+  function canSilent() { let last = 0; try { last = Number(localStorage.getItem(SILENT) || 0); } catch (e) {} return !!getHint() && Date.now() - last > 60000; }
+  const fresh = (ms) => tok && tok.exp > Date.now() + ms;
 
   async function call(url, opt = {}) {
     if (!valid()) { const e = new Error("login"); e.needLogin = true; throw e; }
@@ -135,6 +150,8 @@
     // "Googleでログイン" is needed first (then call loginAndLoad from that tap).
     async start(h = {}) {
       handlers = h; takeRedirect(); tok = loadTok();
+      // token gone or about to run out: get a new one without a tap (the page goes to Google and straight back)
+      if (!fresh(10 * 60000) && !authError && canSilent()) return login(true);
       if (!tok) { if (authError) throw new Error(authError); return null; }
       let r;
       try { r = await load(); } catch (e) { if (e.needLogin) return null; throw e; }
@@ -155,7 +172,14 @@
     // After the hourly login expired during use: call from a tap, then pending edits are sent.
     async relogin() {
       keepPending();
-      return login();
+      return login(canSilent());
+    },
+    // Called when the app comes back to the front: if the 1-hour token is (nearly) used up, renew it now,
+    // without a tap, before the person starts working. Returns true when the page is leaving for that.
+    renewIfNeeded() {
+      try { const t = JSON.parse(localStorage.getItem(TOK) || "null"); if (t && t.access) tok = t; } catch (e) {} // another tab may have renewed it
+      if (!enabled || fresh(10 * 60000) || !canSilent()) return false;
+      keepPending(); login(true); return true;
     },
     // Send waiting edits now (before telling someone to look at them).
     async flushNow() { clearTimeout(timer); await flush(); },
