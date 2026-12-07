@@ -319,7 +319,7 @@ function schedRow(x,opt={}){
   return `<div class="sched${x.done?" fin":""}${opt.num?" numd":""}">${opt.num?`<span class="num">${opt.num}</span>`:""}<div class="grow" style="display:flex;flex-direction:column;gap:6px;min-width:0"><button class="open" data-go="sedit" data-arg="${x.id}">
     <div class="row">${opt.date?`<strong>${dLabel(x.date)}</strong>`:""}${x.time?`<span class="chip t-その他">${esc(x.time)}</span>`:""}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(x)}</span>${pl.p?chip(pl.p.type):'<span class="chip t-その他">取引先外</span>'}${x.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">済み</span>':""}</div>
     <div class="name">${esc(pl.name)}</div>${loads?`<div class="sub">${loads}</div>`:""}${x.who||x.note?`<div class="sub">${x.who?"担当："+esc(x.who)+"　":""}${esc(x.note||"")}</div>`:""}</button>
-    ${opt.actions||opt.move?`<div class="tools">${opt.move?`<button class="mini" data-smv="${x.id}" data-d="-1" ${opt.first?"disabled":""}>↑ 前へ</button><button class="mini" data-smv="${x.id}" data-d="1" ${opt.last?"disabled":""}>↓ 後へ</button>`:""}${opt.actions?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button><button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button>`:""}</div>`:""}</div></div>`;
+    ${`<div class="tools">${opt.move?`<button class="mini" data-smv="${x.id}" data-d="-1" ${opt.first?"disabled":""}>↑ 前へ</button><button class="mini" data-smv="${x.id}" data-d="1" ${opt.last?"disabled":""}>↓ 後へ</button>`:""}${opt.actions?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button><button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button>`:""}<button class="mini" data-sdel="${x.id}" style="color:var(--warn)">この予約を消す</button></div>`}</div></div>`;
 }
 const stopOf=x=>{const pl=sPlace(x);return pl.p?{pid:pl.p.id,out:x.out||"",back:x.back||""}:{pid:"x:"+x.id,tmp:{name:pl.name,address:pl.address,tel:pl.tel,note:pl.note,mapLink:pl.mapLink},out:x.out||"",back:x.back||""}};
 const schedInRoute=x=>{const k=stopOf(x).pid;return ROUTE.stops.some(s=>s.pid===k)};
@@ -469,6 +469,7 @@ document.addEventListener("click",e=>{
   const md=e.target.closest("[data-msgdrop]"); if(md){const x=MISC.find(y=>y.id===md.dataset.msgdrop);if(x){setAck(x,{read:true,rev:x.rev||0});save()}ROUTE={driver:ROUTE.driver,start:"",stops:[]};saveRoute();setBadge();render();toast("周回を消しました");return}
   const se=e.target.closest("[data-sentedit]"); if(se){startSentEdit(se.dataset.sentedit);return}
   const sc=e.target.closest("[data-sentcancel]"); if(sc){if(!sc.dataset.ok){sc.dataset.ok="1";sc.textContent="もう一度押すと中止";return}cancelSent(sc.dataset.sentcancel);return}
+  const sdl=e.target.closest("[data-sdel]"); if(sdl){if(!sdl.dataset.ok){sdl.dataset.ok="1";sdl.textContent="もう一度押すと消します";return}const id=sdl.dataset.sdel;SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id);save();render();toast("予約を消しました");return}
   const dc=e.target.closest("[data-daycancel]"); if(dc){if(!dc.dataset.ok){dc.dataset.ok="1";dc.textContent="この日の予約をすべて取り消します。もう一度押してください";return}const t=dc.dataset.daycancel;const n=schedOn(t).length;schedOn(t).forEach(x=>{SCHED=SCHED.filter(y=>y.id!==x.id);markDeleted(x.id)});save();render();toast(`${dLabel(t)}の予約（${n}か所）を取り消しました`);return}
   const mo=e.target.closest("[data-msgok]"); if(mo){const x=MISC.find(y=>y.id===mo.dataset.msgok);if(x){setAck(x,{read:true,readAt:Date.now(),rev:x.rev||0});save();setBadge();render()}return}
   const po=e.target.closest("[data-pushon]"); if(po){pushOn();return}
@@ -564,7 +565,7 @@ const VIEWS={
         ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
         <span class="note">受け取る人：${recips().map(r=>esc(r.name)).join("、")||"まだいません"}</span>
         <label>通知の送信役のURL（管理者が1回だけ入れます）<input id="relayUrl" value="${esc((pushKey()||{}).relay||"")}" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn" id="relaySave">送信役のURLを保存</button></details>`})():""}
-      <div class="foot"><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
+      <div class="foot"><span>アプリの版：v19</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
         const draw=()=>{const q=normQ(filt.q);
@@ -753,10 +754,10 @@ const VIEWS={
         ${cal.ym!==t.slice(0,7)?'<button class="link" id="thisM" style="align-self:center">今月に戻る</button>':""}</div>
       ${holKnown(cal.ym)?'<div class="row" style="justify-content:center;gap:12px"><span class="note"><span class="sw hred"></span>土日祝</span><span class="note"><span class="sw hco"></span>会社の休日</span><button class="link" data-go="work">会社カレンダー</button></div>':""}
       <h2>${dLabel(cal.sel)}${cal.sel===t?"（今日）":""}の予定${(k=>k==="red"?"（休日）":k==="co"?"（会社の休日）":"")(holKnown(cal.sel.slice(0,7))?dayKind(cal.sel):"")}</h2>
+      ${dayList.length?`<button class="btn" data-daycancel="${cal.sel}" style="color:var(--warn);border-color:var(--warn)">${dLabel(cal.sel)}の予約をすべて消す（${dayList.length}件）</button>`:""}
       ${dayList.length>1?'<span class="note">この日に回る順番です。「↑前へ」「↓後へ」で入れ替えられます。</span>':""}
       ${dayList.map((x,i)=>schedRow(x,{actions:cal.sel===t,move:dayList.length>1,num:i+1,first:i===0,last:i===dayList.length-1})).join("")||'<div class="empty" style="padding:6px 0">予定はありません</div>'}
       ${cal.sel>=t?`<button class="btn primary" data-book="${cal.sel}">${dayList.filter(x=>!x.done).length?`${dLabel(cal.sel)}の予約を組み直す`:`＋ ${dLabel(cal.sel)}の周回を予約する`}</button>`:""}
-      ${cal.sel>=t&&dayList.length?`<button class="btn" data-daycancel="${cal.sel}" style="color:var(--warn)">${dLabel(cal.sel)}の予約をすべて取り消す</button><span class="note">1か所だけ変える・消すときは、その行を押して開いてください。</span>`:""}
       ${dayList.filter(x=>!x.done).length?`<div class="tag card"><strong>この日の周回</strong>
         ${(()=>{const u=routeUrl(dayList.filter(x=>!x.done).map(stopOf));return u?`<a class="btn kraft" href="${u}" target="_blank" rel="noopener">この順番のルートを地図で開く</a>`:""})()}
         <button class="btn" data-daymsg="${cal.sel}">ドライバーへの伝言をコピー</button>
