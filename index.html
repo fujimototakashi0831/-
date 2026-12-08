@@ -337,7 +337,7 @@ function schedRow(x,opt={}){
   return `<div class="sched${x.done?" fin":""}${opt.num?" numd":""}">${opt.num?`<span class="num">${opt.num}</span>`:""}<div class="grow" style="display:flex;flex-direction:column;gap:6px;min-width:0"><button class="open" data-go="sedit" data-arg="${x.id}">
     <div class="row">${opt.date?`<strong>${dLabel(x.date)}</strong>`:""}${x.time?`<span class="chip t-その他">${esc(x.time)}</span>`:""}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(x)}</span>${pl.p?chip(pl.p.type):'<span class="chip t-その他">取引先外</span>'}${x.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">済み</span>':""}</div>
     <div class="name">${esc(pl.name)}</div>${loads?`<div class="sub">${loads}</div>`:""}${askMissing(pl.p,x.out).length?`<div class="asknote">📌 頼まれもの：${askMissing(pl.p,x.out).map(a=>esc(a.text)).join("、")}</div>`:""}${x.who||x.note?`<div class="sub">${x.who?"担当："+esc(x.who)+"　":""}${esc(x.note||"")}</div>`:""}</button>
-    ${`<div class="tools">${opt.move?`<button class="mini" data-smv="${x.id}" data-d="-1" ${opt.first?"disabled":""}>↑ 前へ</button><button class="mini" data-smv="${x.id}" data-d="1" ${opt.last?"disabled":""}>↓ 後へ</button>`:""}${opt.actions?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button><button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button>`:""}<button class="mini" data-sdel="${x.id}" style="color:var(--warn)">この予約を消す</button></div>`}</div></div>`;
+    ${`<div class="tools">${opt.move?`<button class="mini" data-smv="${x.id}" data-d="-1" ${opt.first?"disabled":""}>↑ 前へ</button><button class="mini" data-smv="${x.id}" data-d="1" ${opt.last?"disabled":""}>↓ 後へ</button>`:""}${opt.actions?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button><button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button>`:""}${(()=>{const sp=pl.p||{tmp:true,name:pl.name,address:pl.address,mapLink:pl.mapLink};return sp.address||sp.mapLink?`<button class="mini" data-map="${esc(placeUrl(sp))}">地図</button>`:""})()}<button class="mini" data-sdel="${x.id}" style="color:var(--warn)">この予約を消す</button></div>`}</div></div>`;
 }
 const stopOf=x=>{const pl=sPlace(x);return pl.p?withAsks({pid:pl.p.id,out:x.out||"",back:x.back||""}):{pid:"x:"+x.id,tmp:{name:pl.name,address:pl.address,tel:pl.tel,note:pl.note,mapLink:pl.mapLink},out:x.out||"",back:x.back||""}};
 // 頼まれもの: things a company asked us to bring next time (p.asks=[{id,text,at,by}])
@@ -402,7 +402,7 @@ const hhmm=t=>{const d=new Date(t);return `${d.getHours()}:${String(d.getMinutes
 const mapUrl=a=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);
 // search by address + company name so Google lands on the business pin, not just the street area
 const cleanName=n=>String(n||"").replace(/（[^）]*）|\([^)]*\)/g,"").replace(/㈱|株式会社|有限会社/g,"").trim();
-const mapQ=p=>[p.address,cleanName(p.name)].filter(Boolean).join(" ");
+const mapQ=p=>{let n=cleanName(p.name);if(p.tmp||!p.id)n=n.split(/[\s　]+/)[0]||"";return [p.address,n].filter(Boolean).join(" ")};
 const placeUrl=p=>p.mapLink||mapUrl(mapQ(p));
 const goUrl=p=>p.mapLink||navUrl(mapQ(p));
 function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,1800)}
@@ -527,7 +527,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v24";
+const APP_VER="v25";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -860,8 +860,9 @@ const VIEWS={
         const box=$("#pickBox");
         const draw=()=>{
           $("#loadBox").hidden=!editing&&mode==="p";
-          if(mode==="new"){box.innerHTML=`<label>場所の名前<input id="s-pname" value="${esc(x.pname)}" placeholder="例：〇〇印刷 東京工場"></label><label>住所<input id="s-paddr" value="${esc(x.paddr)}" placeholder="ナビに使います"></label><button class="link" type="button" id="toP" style="align-self:flex-start">取引先から選ぶ</button>`;
-            $("#s-pname").oninput=e=>x.pname=e.target.value;$("#s-paddr").oninput=e=>x.paddr=e.target.value;$("#toP").onclick=()=>{mode="p";draw()};return}
+          if(mode==="new"){box.innerHTML=`<label>場所の名前<input id="s-pname" value="${esc(x.pname)}" placeholder="例：〇〇印刷 東京工場"></label><label>住所<input id="s-paddr" value="${esc(x.paddr)}" placeholder="ナビに使います"></label><div style="display:flex;flex-direction:column;gap:8px;margin:6px 0"><a class="btn kraft" id="s-map" target="_blank" rel="noopener"></a><span class="note">伝言（不在の可能性など）は下の「メモ」欄に書くと、場所の名前がすっきりして地図で探しやすくなります。</span><button class="link" type="button" id="toP" style="align-self:flex-start">取引先から選ぶ</button></div>`;
+            const mup=()=>{const q=mapQ({tmp:true,name:x.pname||"",address:x.paddr||""});$("#s-map").href=q?mapUrl(q):"https://www.google.com/maps";$("#s-map").textContent=q?"この場所を地図で確かめる":"Googleマップで場所を探す"};mup();
+            $("#s-pname").oninput=e=>{x.pname=e.target.value;mup()};$("#s-paddr").oninput=e=>{x.paddr=e.target.value;mup()};$("#toP").onclick=()=>{mode="p";draw()};return}
           if(!editing){
             box.innerHTML=`${picks.map((k,i)=>{const p=P(k.pid);return `<div class="picked multi"><div class="row" style="align-items:center"><span class="num">${i+1}</span>${chip(p.type)}<strong class="grow">${esc(p.name)}</strong><button class="mini" type="button" data-unpick="${i}">外す</button></div>
               <label>持っていく<input data-pf="out" data-pi="${i}" value="${esc(k.out)}" placeholder="例：校正紙"></label><label>持って帰る<input data-pf="back" data-pi="${i}" value="${esc(k.back)}" placeholder="例：コート紙 5連"></label></div>`}).join("")}
