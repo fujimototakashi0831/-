@@ -107,6 +107,8 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .btn.xl{font-size:17px;padding:14px 12px;min-height:52px}
 .btn.done{background:var(--c-shi);border-color:var(--c-shi);color:var(--on-accent)}
 .load{display:flex;flex-direction:column;gap:6px}
+.updbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:10px;background:var(--navy);color:var(--on-accent);border-radius:12px;padding:10px 14px;font-weight:700}
+.updbar span{flex:1}.updbar button{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--on-accent);color:var(--navy);font:inherit;font-weight:700}
 .askbox{display:flex;flex-direction:column;gap:8px;background:var(--kraft-soft);border:2px solid var(--kraft);border-radius:12px;padding:12px 14px}
 .askrow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;padding:4px 0;color:inherit;font:inherit;border-top:1px dashed var(--kraft)}
 .askform{display:flex;gap:8px}.askform input{flex:1;min-width:0}
@@ -525,6 +527,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
+const APP_VER="v24";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -545,7 +548,9 @@ const VIEWS={
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
       </div>
       ${sentHtml()}
-      ${pushPromptHtml()}`};
+      ${pushPromptHtml()}
+      <div class="foot"><span>アプリの版：${APP_VER}</span><button type="button" class="link" id="verChk">最新か確かめる</button></div>`,
+      after(){$("#verChk").onclick=()=>checkVersion(true)}};
   },
   today(){
     if(SENT) return {title:"今日の周回",html:`<div class="card now"><span class="eyebrow">変更の途中です</span><div class="huge">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回</div>
@@ -626,7 +631,7 @@ const VIEWS={
         ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
         <span class="note">受け取る人：${recips().map(r=>esc(r.name)).join("、")||"まだいません"}</span>
         <label>通知の送信役のURL（管理者が1回だけ入れます）<input id="relayUrl" value="${esc((pushKey()||{}).relay||"")}" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn" id="relaySave">送信役のURLを保存</button></details>`})():""}
-      <div class="foot"><span>アプリの版：v23</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
+      <div class="foot"><span>アプリの版：${APP_VER}</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
         const draw=()=>{const q=normQ(filt.q);
@@ -984,6 +989,21 @@ function boot(){
 boot();
 </script>
 <script>
+// 版の確認: version.json is never cached; when it names a newer version, clear caches and reload
+async function checkVersion(manual){
+  try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});const j=await r.json();
+    if(!j.v||j.v===APP_VER){if(manual)toast(`最新の版（${APP_VER}）です`);return}
+    const v=(stack[stack.length-1]||{}).view;const tries=+(sessionStorage.getItem("torihiki-upd-"+j.v)||0);
+    if(!manual&&(["edit","sedit","spot"].includes(v)||tries>=2)){showUpd(j.v);return}
+    sessionStorage.setItem("torihiki-upd-"+j.v,tries+1);await hardReload()}catch(e){if(manual)toast("確かめられませんでした（電波を確認してください）")}}
+async function hardReload(){toast("新しい版に更新しています…");
+  try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}
+    if(navigator.serviceWorker){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.update().catch(()=>{})))}}catch(e){}
+  location.replace(location.pathname+"?v="+Date.now()+location.hash)}
+function showUpd(v){if(document.getElementById("updBar"))return;const d=document.createElement("div");d.id="updBar";d.className="updbar";
+  d.innerHTML=`<span>新しい版（${v}）があります</span><button type="button">今すぐ更新</button>`;d.querySelector("button").onclick=hardReload;document.body.appendChild(d)}
+window.addEventListener("load",()=>setTimeout(()=>checkVersion(false),1500));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkVersion(false)});
 if("serviceWorker" in navigator){
   window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{}));
   // a new version took over: reload to show it, unless someone is in the middle of typing in a form
