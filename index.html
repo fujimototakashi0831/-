@@ -156,12 +156,20 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 .ctl button{min-height:44px;border-radius:10px;border:1px solid var(--line,#d9d0ea);background:var(--card,#fff);color:var(--navy);font:inherit;font-weight:600;font-size:13px;white-space:nowrap}
 .ctl button:disabled{opacity:.35}
 .ctl .del{color:var(--warn);border-color:var(--warn)}
+.hello{padding:4px 2px}.hello .hd{font-size:20px;font-weight:800}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 12px;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:4px;text-align:left;cursor:pointer}
+.tile .ic{font-size:28px;line-height:1;margin-bottom:auto}.tile .lab{font-weight:800;font-size:16px}.tile .tsub{font-size:12px;color:var(--muted)}
+.tile.big{grid-column:1/-1;background:var(--navy);color:var(--on-accent);border-color:var(--navy);min-height:120px}.tile.big .tsub{color:var(--on-accent);opacity:.85}.tile.big .lab{font-size:20px}
+.tile:active{transform:scale(.98)}
+.homebtn{font:inherit;font-weight:700;font-size:13px;color:var(--navy);background:var(--surface);border:1px solid var(--navy);border-radius:999px;padding:6px 10px;margin-left:auto;cursor:pointer;white-space:nowrap}
+#homeSlot:not(:empty)+.sample{display:none}
 </style>
 </head>
 <body>
 
 <div class="app">
-  <header class="top"><span id="backSlot"></span><h1 id="title">今日の周回</h1><span class="sample">試作版</span></header>
+  <header class="top"><span id="backSlot"></span><h1 id="title">東洋ビジネス</h1><span id="homeSlot"></span><span class="sample">試作版</span></header>
   <main id="view"></main>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -449,7 +457,7 @@ function report(){
 }
 
 // ---------- navigation ----------
-let stack=[{view:"today"}];
+let stack=[{view:"home"}];
 const filt={type:"すべて",q:""};
 function go(view,arg){stack.push({view,arg});render();window.scrollTo(0,0)}
 function back(){stack.pop();render()}
@@ -480,10 +488,13 @@ document.addEventListener("click",e=>{
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
 });
 function render(){
+  if(stack[0].view!=="home")stack.unshift({view:"home"}); // メイン画面 is always the first screen; ‹戻る goes back to it
   const cur=stack[stack.length-1];
   try{sessionStorage.setItem("torihiki-stack-v1",JSON.stringify(stack))}catch(e){}
   $("#backSlot").innerHTML=stack.length>1?`<button class="back" id="backBtn">‹ 戻る</button>`:"";
   if(stack.length>1) $("#backBtn").onclick=back;
+  $("#homeSlot").innerHTML=cur.view!=="home"?`<button class="homebtn" id="homeBtn" aria-label="メイン画面に戻る">⌂ メイン</button>`:"";
+  if($("#homeBtn"))$("#homeBtn").onclick=()=>{stack=[{view:"home"}];render();window.scrollTo(0,0)};
   const r=VIEWS[cur.view](cur.arg);
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
@@ -495,6 +506,26 @@ function render(){
 $("#barBtn").onclick=()=>go("route");
 
 const VIEWS={
+  home(){
+    const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
+    const d=new Date(),h=d.getHours(),hello=h<10?"おはようございます":h<18?"こんにちは":"おつかれさまです";
+    const who=window.Cloud&&Cloud.enabled&&Cloud.user?esc(Cloud.user)+"さん、":"";
+    const kind=holKnown(t.slice(0,7))?dayKind(t):"";
+    const tile=(go,ic,lab,sub,cls="")=>`<button type="button" class="tile ${cls}" data-go="${go}"><span class="ic" aria-hidden="true">${ic}</span><span class="lab">${lab}</span>${sub?`<span class="tsub">${sub}</span>`:""}</button>`;
+    return {title:"東洋ビジネス",html:`
+      <div class="hello"><div class="hd">${who}${hello}</div><div class="note">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）${kind==="red"?"　休日":kind==="co"?"　会社の休日":""}</div></div>
+      ${inboxHtml()}
+      <div class="tiles">
+        ${tile("today","🚚","今日の周回",stops.length?`完了 ${done} / ${stops.length}`:"まだありません","big")}
+        ${tile("cal","📅","予定・予約",todayS||tomS?`今日 ${todayS}件・明日 ${tomS}件`:"カレンダーで予約")}
+        ${tile("list","🏢","取引先一覧",`${DB.length}社`)}
+        ${tile("route","🧭","周回を組む・送る",stops.length?`${stops.length}か所`:"")}
+        ${tile("spot","📍","一覧にない場所","スポットへ行く")}
+        ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
+      </div>
+      ${sentHtml()}
+      ${pushPromptHtml()}`};
+  },
   today(){
     if(SENT) return {title:"今日の周回",html:`<div class="card now"><span class="eyebrow">変更の途中です</span><div class="huge">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回</div>
       <div class="note">行き先 ${liveStops().length}か所。今日の周回はそのまま残っています。</div>
@@ -569,7 +600,7 @@ const VIEWS={
         ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
         <span class="note">受け取る人：${recips().map(r=>esc(r.name)).join("、")||"まだいません"}</span>
         <label>通知の送信役のURL（管理者が1回だけ入れます）<input id="relayUrl" value="${esc((pushKey()||{}).relay||"")}" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn" id="relaySave">送信役のURLを保存</button></details>`})():""}
-      <div class="foot"><span>アプリの版：v20</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
+      <div class="foot"><span>アプリの版：v21</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
         const draw=()=>{const q=normQ(filt.q);
@@ -876,7 +907,7 @@ const VIEWS={
   }
 };
 // after the no-tap Google sign-in (or an app update) the page reloads: go back to the screen the person was on
-function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki-stack-v1")||"null");if(!Array.isArray(st)||!st.length||st[0].view!=="today")return;
+function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki-stack-v1")||"null");if(!Array.isArray(st)||!st.length||!["home","today"].includes(st[0].view))return;
   while(st.length>1&&["edit","sedit","spot"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
 const editing=()=>["edit","sedit","spot"].includes((stack[stack.length-1]||{}).view);
 function cloudReady(r){
@@ -910,7 +941,7 @@ function reloginBar(){
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!(window.Cloud&&Cloud.enabled))return;
   if(!editing()&&Cloud.renewIfNeeded())return; // the 1-hour Google login is (nearly) used up: renew it now, no tap needed
   if(!Cloud.signedIn)return;
-  Cloud.pull().then(ok=>{const v=(stack[stack.length-1]||{}).view;if(ok&&["today","list","partner","cal","work"].includes(v))render()}).catch(()=>{})});
+  Cloud.pull().then(ok=>{const v=(stack[stack.length-1]||{}).view;if(ok&&["home","today","list","partner","cal","work"].includes(v))render()}).catch(()=>{})});
 function boot(){
   if(!(window.Cloud&&Cloud.enabled)){render();return}
   $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">Googleアカウントで確認しています…</div>';
