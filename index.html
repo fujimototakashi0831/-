@@ -499,6 +499,7 @@ document.addEventListener("click",e=>{
   const md=e.target.closest("[data-msgdrop]"); if(md){const x=MISC.find(y=>y.id===md.dataset.msgdrop);if(x){setAck(x,{read:true,rev:x.rev||0});save()}ROUTE={driver:ROUTE.driver,start:"",stops:[]};saveRoute();setBadge();render();toast("周回を消しました");return}
   const se=e.target.closest("[data-sentedit]"); if(se){startSentEdit(se.dataset.sentedit);return}
   const sc=e.target.closest("[data-sentcancel]"); if(sc){if(!sc.dataset.ok){sc.dataset.ok="1";sc.textContent="もう一度押すと中止";return}cancelSent(sc.dataset.sentcancel);return}
+  const mp=e.target.closest("[data-map]"); if(mp){window.open(mp.dataset.map,"_blank","noopener");return}
   const ad=e.target.closest("[data-askdone]"); if(ad){if(!ad.dataset.ok){ad.dataset.ok="1";ad.textContent="もう一度押すと消します";return}dropAsks(ad.dataset.askdone,[ad.dataset.id]);render();toast("頼まれものメモを消しました");return}
   const sdl=e.target.closest("[data-sdel]"); if(sdl){if(!sdl.dataset.ok){sdl.dataset.ok="1";sdl.textContent="もう一度押すと消します";return}const id=sdl.dataset.sdel;SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id);save();render();toast("予約を消しました");return}
   const dc=e.target.closest("[data-daycancel]"); if(dc){if(!dc.dataset.ok){dc.dataset.ok="1";dc.textContent="この日の予約をすべて取り消します。もう一度押してください";return}const t=dc.dataset.daycancel;const n=schedOn(t).length;schedOn(t).forEach(x=>{SCHED=SCHED.filter(y=>y.id!==x.id);markDeleted(x.id)});save();render();toast(`${dLabel(t)}の予約（${n}か所）を取り消しました`);return}
@@ -574,8 +575,8 @@ const VIEWS={
       const ct=contact(p), tel=ct.tel||p.tel;
       return `<div class="card now"><span class="eyebrow">次の行き先（${i+1}か所目）</span>
         <div class="row">${chip(p.type)}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(s)}</span></div>
-        <div class="huge">${esc(p.name)}</div>${p.address?`<div class="addr">${esc(p.address)}</div>
-        <a class="btn kraft xl" href="${goUrl(p)}" target="_blank" rel="noopener">ナビ開始</a>`:`<div class="note">住所が未登録のためナビを出せません。${p.tmp?"":`<button class="link" data-go="edit" data-arg="${p.id}">住所を入れる</button>`}</div>`}
+        <div class="huge">${esc(p.name)}</div>${p.address||p.mapLink||(p.tmp&&p.name)?`${p.address?`<div class="addr">${esc(p.address)}</div>`:""}
+        <a class="btn kraft xl" href="${goUrl(p)}" target="_blank" rel="noopener">ナビ開始</a><a class="btn" href="${placeUrl(p)}" target="_blank" rel="noopener">地図で場所を見る</a>`:`<div class="note">住所が未登録のためナビを出せません。${p.tmp?"":`<button class="link" data-go="edit" data-arg="${p.id}">住所を入れる</button>`}</div>`}
         <div class="facts">${line("場所",p.place)}${line("受付",p.hours)}${line("車両",p.truck)}${line("メモ",p.note)}</div>
         ${tel?`<div class="copyline"><span class="k">先方</span><span class="v grow"><a href="tel:${esc(tel.replace(/-/g,""))}">${esc(ct.name?ct.name+" ":"")}${esc(tel)}</a></span><button class="mini" data-copy="${esc(tel)}" data-label="電話番号を">コピー</button></div>`:""}
         ${loadRows(s,i)?`<div class="load">${loadRows(s,i)}</div>`:""}
@@ -625,7 +626,7 @@ const VIEWS={
         ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
         <span class="note">受け取る人：${recips().map(r=>esc(r.name)).join("、")||"まだいません"}</span>
         <label>通知の送信役のURL（管理者が1回だけ入れます）<input id="relayUrl" value="${esc((pushKey()||{}).relay||"")}" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn" id="relaySave">送信役のURLを保存</button></details>`})():""}
-      <div class="foot"><span>アプリの版：v22</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
+      <div class="foot"><span>アプリの版：v23</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
         const draw=()=>{const q=normQ(filt.q);
@@ -680,7 +681,7 @@ const VIEWS={
         <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong>${s.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">完了</span>':""}</div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
         <label>持っていく<input data-f="out" data-i="${i}" value="${esc(s.out)}" placeholder="例：校正紙、空パレット2枚"></label>
         <label>持って帰る<input data-f="back" data-i="${i}" value="${esc(s.back)}" placeholder="例：コート紙 5連"></label>
-        <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 上へ</button><button type="button" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 下へ</button>${p.tmp?"":`<button type="button" data-go="edit" data-arg="${p.id}">編集</button>`}<button type="button" class="del" data-rm="${i}">削除</button></div>
+        <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 上へ</button><button type="button" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 下へ</button>${p.tmp?`<button type="button" data-map="${esc(placeUrl(p))}">地図</button>`:`<button type="button" data-go="edit" data-arg="${p.id}">編集</button>`}<button type="button" class="del" data-rm="${i}">削除</button></div>
       </div></div>`}).join("")}
       <button class="btn" id="more">＋ 行き先を足す</button>
       ${tmpAdd}
@@ -728,7 +729,8 @@ const VIEWS={
       <form class="card" id="spf">
         ${fi("name","行き先の名前","例：〇〇印刷 東京工場、〇〇様邸")}
         <label>住所<input id="sp-address" placeholder="ナビに使います"></label>
-        <a class="btn" id="sp-check" target="_blank" rel="noopener" hidden>この住所を地図で確かめる</a>
+        <a class="btn kraft" id="sp-check" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップで場所を探す</a>
+        <span class="note">名前か住所を入れてから押すと、その場所を地図で確かめられます。住所が分からないときは、地図で場所を開き「共有」→リンクをコピーして、下の「地図リンク」に貼ってください。</span>
         <div class="row">${fi("tel","電話（任意）","","tel")}</div>
         ${fi("note","場所・メモ（任意）","例：裏の倉庫、田中さんに渡す")}
         ${fi("out","持っていく（降ろす）","例：校正紙")}${fi("back","持って帰る（積む）","例：コート紙 5連")}
@@ -739,7 +741,7 @@ const VIEWS={
       </form>`,
       after(){
         const a=$("#sp-address"),chk=$("#sp-check");
-        const upd=()=>{const q=[a.value.trim(),$("#sp-name").value.trim()].filter(Boolean).join(" ");chk.hidden=!a.value.trim();chk.href=mapUrl(q)};
+        const upd=()=>{const q=[a.value.trim(),cleanName($("#sp-name").value.trim())].filter(Boolean).join(" ");chk.href=q?mapUrl(q):"https://www.google.com/maps";chk.textContent=q?"この場所を地図で確かめる":"Googleマップで場所を探す"};
         a.oninput=upd;$("#sp-name").oninput=upd;
         $("#sp-reg").onchange=e=>$("#sp-typew").hidden=!e.target.checked;
         $("#spf").onsubmit=e=>{e.preventDefault();
