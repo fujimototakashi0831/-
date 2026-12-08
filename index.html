@@ -152,6 +152,10 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 .sched .tools a.mini{text-decoration:none;display:inline-flex;align-items:center}
 .picked{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--navy);border-radius:8px;padding:8px 10px}
 .pick{font:inherit;display:flex;gap:8px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:pointer;color:var(--ink)}
+.ctl{display:flex;gap:6px}.ctl button{flex:1 1 0;min-width:0;padding:0 4px}
+.ctl button{min-height:44px;border-radius:10px;border:1px solid var(--line,#d9d0ea);background:var(--card,#fff);color:var(--navy);font:inherit;font-weight:600;font-size:13px;white-space:nowrap}
+.ctl button:disabled{opacity:.35}
+.ctl .del{color:var(--warn);border-color:var(--warn)}
 </style>
 </head>
 <body>
@@ -565,7 +569,7 @@ const VIEWS={
         ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
         <span class="note">受け取る人：${recips().map(r=>esc(r.name)).join("、")||"まだいません"}</span>
         <label>通知の送信役のURL（管理者が1回だけ入れます）<input id="relayUrl" value="${esc((pushKey()||{}).relay||"")}" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn" id="relaySave">送信役のURLを保存</button></details>`})():""}
-      <div class="foot"><span>アプリの版：v19</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
+      <div class="foot"><span>アプリの版：v20</span><span>回る会社を「＋周回」で順に追加 → 下のボタンで順番と積み荷を決める。</span>
       ${window.Cloud&&Cloud.enabled?`<span>${esc(Cloud.user)} でログイン中。データは会社のGoogleスプレッドシートに保存され、全員で共有されます。</span><button class="link" id="logout">ログアウト</button>`:`<span>試作モード：追加・編集はこの端末だけに保存されます。</span><button class="link" id="reset">サンプルに戻す</button>`}</div>`,
       after(){
         const draw=()=>{const q=normQ(filt.q);
@@ -614,12 +618,12 @@ const VIEWS={
     if(!stops.length) return {title:T,html:`${bookDate}<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
     return {title:T,html:`${bookDate}
       <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div></div>
-      <h2>回る順番（${stops.length}か所）</h2>
+      <h2>回る順番（${stops.length}か所）</h2><span class="note">各行き先の「↑上へ」「↓下へ」で順番を入れ替え、「削除」で外せます。積み荷は欄に打つとそのまま保存されます。</span>
       ${stops.map((s,i)=>{const p=SP(s);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
-        <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong></div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
+        <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong>${s.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">完了</span>':""}</div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
         <label>持っていく<input data-f="out" data-i="${i}" value="${esc(s.out)}" placeholder="例：校正紙、空パレット2枚"></label>
         <label>持って帰る<input data-f="back" data-i="${i}" value="${esc(s.back)}" placeholder="例：コート紙 5連"></label>
-        <div class="tools"><button class="mini" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 前へ</button><button class="mini" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 後へ</button><button class="mini" data-rm="${i}">外す</button></div>
+        <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 上へ</button><button type="button" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 下へ</button>${p.tmp?"":`<button type="button" data-go="edit" data-arg="${p.id}">編集</button>`}<button type="button" class="del" data-rm="${i}">削除</button></div>
       </div></div>`}).join("")}
       <button class="btn" id="more">＋ 行き先を足す</button>
       ${tmpAdd}
@@ -644,7 +648,7 @@ const VIEWS={
         document.querySelectorAll("[data-f]").forEach(el=>el.oninput=()=>{ROUTE.stops[+el.dataset.i][el.dataset.f]=el.value.trim();saveRoute();upd()});
         $("#view").onclick=e=>{
           const m=e.target.closest("[data-mv]"); if(m){const i=+m.dataset.mv,j=i+(+m.dataset.d);[ROUTE.stops[i],ROUTE.stops[j]]=[ROUTE.stops[j],ROUTE.stops[i]];saveRoute();render();return}
-          const r=e.target.closest("[data-rm]"); if(r){ROUTE.stops.splice(+r.dataset.rm,1);saveRoute();render();return}
+          const r=e.target.closest("[data-rm]"); if(r){if(!r.dataset.ok){r.dataset.ok="1";r.textContent="もう一度押すと削除";return}const nm=(SP(ROUTE.stops[+r.dataset.rm])||{}).name||"";ROUTE.stops.splice(+r.dataset.rm,1);saveRoute();render();toast(`${nm}を削除しました`);return}
         };
         $("#more").onclick=()=>{stack=[{view:"today"},{view:"list"}];render();window.scrollTo(0,0)};
         if($("#goRun"))$("#goRun").onclick=()=>{stack=[{view:"today"}];render();window.scrollTo(0,0)};
