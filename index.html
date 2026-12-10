@@ -311,10 +311,11 @@ const holKnown=ym=>ym>=HOL_FROM&&ym<=HOL_TO||Object.keys(HOL.days).some(k=>k.sta
 function mergeCompanies(arr){let added=0,updated=0;const names=[];
   for(const n of arr){
     const ex=DB.find(p=>p.id===n.id)||DB.find(p=>normQ(p.name)===normQ(n.name))||(n.matchName&&DB.find(p=>normQ(p.name)===normQ(n.matchName)));
-    if(!ex){const np=Object.assign({kana:"",address:"",tel:"",email:"",person:"",personTel:"",place:"",hours:"",truck:"",note:"",mapLink:"",people:[]},n);delete np.matchName;
+    if(!ex&&n.onlyUpdate)continue;
+    if(!ex){const np=Object.assign({kana:"",zip:"",address:"",tel:"",email:"",person:"",personTel:"",place:"",hours:"",truck:"",note:"",mapLink:"",people:[]},n);delete np.matchName;delete np.onlyUpdate;
       if(!np.id||DB.some(p=>p.id===np.id))np.id="p"+Date.now().toString(36)+added;DELETED=DELETED.filter(x=>x!==np.id);DB.push(np);added++;names.push(np.name);continue}
     let ch=false;
-    for(const k of ["kana","address","tel","email","person","personTel","place","hours","truck","mapLink"]){if(n[k]&&!ex[k]){ex[k]=n[k];ch=true}}
+    for(const k of ["kana","zip","address","tel","email","person","personTel","place","hours","truck","mapLink"]){if(n[k]&&!ex[k]){ex[k]=n[k];ch=true}}
     if(n.note&&!(ex.note||"").includes(n.note)){ex.note=ex.note?ex.note+"／"+n.note:n.note;ch=true}
     for(const t of (n.also||[]))if(t!==ex.type&&!(ex.also||[]).includes(t)){ex.also=[...(ex.also||[]),t];ch=true}
     for(const pp of (n.people||[])){ex.people=ex.people||[];const dup=ex.people.find(x=>normQ(x.name)===normQ(pp.name));if(!dup){ex.people.push(pp);ch=true}else if(pp.tel&&!dup.tel){dup.tel=pp.tel;ch=true}}
@@ -392,7 +393,7 @@ function schedTodayHtml(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const P=id=>DB.find(p=>p.id===id);
-const hay=p=>normQ([p.name,p.kana,p.address,p.tel,p.person,p.email,p.place,p.note,...(p.people||[]).flatMap(x=>[x.name,x.tel])].join(" "));
+const hay=p=>normQ([p.name,p.kana,p.zip,p.address,p.tel,p.person,p.email,p.place,p.note,...(p.people||[]).flatMap(x=>[x.name,x.tel])].join(" "));
 const score=(p,q)=>{const n=normQ(p.name)+normQ(p.kana),h=hay(p);{const nm=normQ(p.name),kn=normQ(p.kana);if(nm.startsWith(q)||kn.startsWith(q))return 3000;if(n.includes(q))return 2500}if(h.includes(q))return 2000;const cs=[...new Set([...q])];let sc=0;for(const c of cs){if(n.includes(c))sc+=10;else if(h.includes(c))sc+=3}return sc};
 
 const normQ=t=>String(t??"").normalize("NFKC").toLowerCase().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/株式会社|有限会社|\(株\)|\(有\)|㈱|㈲/g,"").replace(/[\s\-ー－・()（）]/g,"");
@@ -527,7 +528,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v25";
+const APP_VER="v26";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -660,7 +661,7 @@ const VIEWS={
     const on=inRoute(id);
     return {title:p.name,html:`
       <div class="card"><div class="row">${chip(p.type)}${(p.also||[]).map(chip).join("")}${p.guess?'<span class="chip" style="color:var(--warn);border:1px solid var(--warn)">区分は推測</span>':""}</div><div class="big">${esc(p.name)}</div>
-        ${copyLine("住所",p.address)}${copyLine("電話",p.tel)}${copyLine("メール",p.email)}
+        ${copyLine("郵便番号",p.zip?"〒"+p.zip:"")}${copyLine("住所",p.address)}${copyLine("電話",p.tel)}${copyLine("メール",p.email)}
         ${p.person?`<div class="copyline"><span class="k">担当</span><span class="v grow">${esc(p.person)}　${esc(p.personTel)}</span>${p.personTel?`<button class="mini" data-copy="${esc(p.personTel)}" data-label="電話番号を">コピー</button>`:""}</div>`:""}
         ${p.address?`<a class="btn kraft" href="${placeUrl(p)}" target="_blank" rel="noopener">地図で開く</a>`:`<button class="btn" data-go="edit" data-arg="${p.id}">住所・電話を入れる</button>`}</div>
       ${(p.people||[]).length?`<div class="card"><strong>担当者（${p.people.length}人）</strong>${p.people.map(x=>`<div class="copyline"><span class="v grow">${esc(x.name)}</span><a href="tel:${esc(String(x.tel).replace(/-/g,""))}" style="color:var(--navy);font-variant-numeric:tabular-nums">${esc(x.tel)}</a><button class="mini" data-copy="${esc(x.tel)}" data-label="電話番号を">コピー</button></div>`).join("")}</div>`:""}
@@ -916,7 +917,7 @@ const VIEWS={
     return {title:id?"編集":"取引先を追加",html:`
       <form class="card" id="f">
         <label>区分<select id="e-type">${TYPES.map(t=>`<option ${p.type===t?"selected":""}>${t}</option>`).join("")}</select></label>
-        ${f("name","会社名")}${f("kana","よみがな（並び順・検索用）")}${f("address","住所")}
+        ${f("name","会社名")}${f("kana","よみがな（並び順・検索用）")}${f("zip","郵便番号","例：733-0833")}${f("address","住所")}
         <div class="row">${f("tel","電話","","tel")}${f("email","メール","","email")}</div>
         <div class="row">${f("person","主な担当者")}${f("personTel","主な担当者の電話","","tel")}</div>
         <label>担当者一覧（1行に1人：名前と電話をスペースで区切る）<textarea id="e-people" rows="4">${esc((p.people||[]).map(x=>x.name+" "+x.tel).join("\n"))}</textarea></label>
@@ -927,7 +928,7 @@ const VIEWS={
       </form>`,
       after(){
         $("#f").onsubmit=e=>{e.preventDefault();
-          const keys=["type","name","kana","address","tel","email","person","personTel","place","hours","truck","note","mapLink"];
+          const keys=["type","name","kana","zip","address","tel","email","person","personTel","place","hours","truck","note","mapLink"];
           const v={};keys.forEach(k=>v[k]=$("#e-"+k).value.trim());
           v.people=$("#e-people").value.split("\n").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s　]+([+\d][\d\-\s]*)$/);return m?{name:m[1].trim(),tel:m[2].trim()}:{name:x,tel:""}});
           if(id&&p.guess&&v.type!==p.type)p.guess=false;
