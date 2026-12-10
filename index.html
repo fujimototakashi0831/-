@@ -528,7 +528,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v26";
+const APP_VER="v27";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -626,7 +626,7 @@ const VIEWS={
       <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を${BOOK?"予約に":"周回に"}足す</button>
       <div class="list" id="plist"></div>
       <button class="btn primary" data-go="edit">＋ 取引先を追加</button>
-      <details class="card"><summary><strong>データを取り込む（名刺などの追加分）</strong></summary><span class="note">Claudeが作った取り込み用ファイル（.json）を選ぶと、新しい会社は追加し、すでにある会社は空いている項目と担当者だけ足します。今ある内容は消しません。</span><input type="file" id="mergeFile" accept=".json,application/json"><span class="note" id="mergeMsg"></span></details>
+      <details class="card"><summary><strong>データを取り込む（名刺などの追加分）</strong></summary><span class="note">Claudeが作った取り込み用ファイル（.json）を選ぶと、新しい会社は追加し、すでにある会社は空いている項目と担当者だけ足します。今ある内容は消しません。</span><input type="file" id="mergeFile" accept=".json,application/json"><span class="note" id="mergeMsg"></span></details>${(()=>{const nz=DB.filter(p=>!p.zip).sort((x,y)=>(x.address?0:1)-(y.address?0:1));const data=JSON.stringify(nz.map(p=>({id:p.id,name:p.name,address:p.address||""})));return `<details class="card"><summary><strong>郵便番号が空の会社（${nz.length}社）</strong></summary>${nz.length?`<span class="note">下のボタンでこの一覧をコピーしてClaudeに貼ると、郵便番号を調べて取り込み用ファイルを作ります。</span><button class="btn" type="button" data-copy="${esc(data)}" data-label="郵便番号が空の会社の一覧を">一覧をコピー</button>${nz.map(p=>`<div class="copyline"><span class="v grow">${esc(p.name)}<br><span class="note">${esc(p.address||"住所 未登録")}</span></span></div>`).join("")}`:`<span class="note">全社に郵便番号が入っています。</span>`}</details>`})()}
       ${window.Cloud&&Cloud.enabled?(()=>{const mine=MISC.find(x=>x.id==="sub:"+myEmail());const on=!!localStorage.getItem("torihiki-push-v1");return `<details class="card"><summary><strong>お知らせ（周回を送る・受け取る）</strong></summary>
         <span class="note">この端末：${on?"受け取る設定済み":"まだ受け取らない"}</span><button class="btn" data-pushon="1">${on?"この端末を登録し直す":"この端末でお知らせを受け取る"}</button>
         ${mine?`<label>送り先として出る名前<input id="pushName" value="${esc(mine.name||"")}"></label>`:""}
