@@ -271,7 +271,7 @@ const dmWith=other=>{const em=myEmail();return MISC.filter(x=>isDm(x)&&((x.fromE
 // everyone who has opened the app (row "sub:<email>"), except me
 const members=()=>{const em=myEmail();return MISC.filter(x=>String(x.id).startsWith("sub:")&&x.email&&x.email!==em).map(x=>Object.assign({},x,{name:memberName(x.email)})).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"))};
 // 呼び名（藤本さんが決めた名前）。メールはこの公開コードに書かず、メールのSHA-256の先頭16文字で照合する
-const NAME_BY_HASH={"06fcb92f1bd152ed":"広実","33270fcf752e7b6d":"社長","01f829ee5dd97175":"西","b100c008f034b5a1":"扇"};
+const NAME_BY_HASH={"06fcb92f1bd152ed":"広実","33270fcf752e7b6d":"CEO","01f829ee5dd97175":"西","b100c008f034b5a1":"扇"};
 const NAME_BY_EMAIL={};
 async function nameReady(extra){const ems=[extra,myEmail(),...MISC.filter(x=>String(x.id).startsWith("sub:")).map(x=>x.email)].filter(e=>e&&!(e in NAME_BY_EMAIL));let added=false;
   for(const e of new Set(ems)){try{const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(e.trim().toLowerCase())))].map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,16);NAME_BY_EMAIL[e]=NAME_BY_HASH[h]||"";if(NAME_BY_HASH[h])added=true}catch(err){NAME_BY_EMAIL[e]=""}}
@@ -594,7 +594,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v32";
+const APP_VER="v33";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
