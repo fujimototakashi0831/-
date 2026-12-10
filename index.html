@@ -168,6 +168,13 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 .tile .ic{font-size:28px;line-height:1;margin-bottom:auto}.tile .lab{font-weight:800;font-size:16px}.tile .tsub{font-size:12px;color:var(--muted)}
 .tile.big{grid-column:1/-1;background:var(--navy);color:var(--on-accent);border-color:var(--navy);min-height:120px}.tile.big .tsub{color:var(--on-accent);opacity:.85}.tile.big .lab{font-size:20px}
 .tile:active{transform:scale(.98)}
+.tile.hasnew .tsub{color:var(--navy);font-weight:700}
+.fbitem{background:var(--bg);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.fbitem .txt{white-space:pre-wrap;word-break:break-word;font-size:15px}
+.fbitem .who{font-size:12px;color:var(--muted)}
+.fbitem.fin{opacity:.75}
+.fbreply{border-left:3px solid var(--navy);padding:4px 0 4px 10px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.chip.fbk{color:var(--navy);border:1px solid var(--navy)}.chip.fbdone{background:var(--c-shi-bg);color:var(--c-shi)}
 .homebtn{font:inherit;font-weight:700;font-size:13px;color:var(--navy);background:var(--surface);border:1px solid var(--navy);border-radius:999px;padding:6px 10px;margin-left:auto;cursor:pointer;white-space:nowrap}
 #homeSlot:not(:empty)+.sample{display:none}
 </style>
@@ -211,7 +218,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack):/.test(String(x&&x.id));
+const isM=x=>/^(sub|msg|key|ack|fb):/.test(String(x&&x.id));
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -226,6 +233,13 @@ const inbox=()=>MISC.filter(x=>isMsg(x)&&x.to&&x.to===myEmail()&&msgState(x)).so
 const mySent=()=>{const em=myEmail(),t=Date.now();return MISC.filter(x=>isMsg(x)&&(x.fromEmail?x.fromEmail===em:x.from===Cloud.user)&&t-(x.changedAt||x.at)<3*864e5).sort((a,b)=>b.at-a.at)};
 const recips=()=>MISC.filter(x=>String(x.id).startsWith("sub:")&&(x.subs||[]).length).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"));
 const pushKey=()=>MISC.find(x=>x.id==="key:push");
+// ご意見箱: one row "fb:<time><random>" per opinion (sender name, time, kind, text; a reply and 対応済み are added to the same row)
+const FB_KINDS=["使いにくい","こうしてほしい","不具合・エラー","その他"],FB_SEEN="torihiki-fbseen-v1",FB_DRAFT="torihiki-fbdraft-v1";
+const isFb=x=>String(x.id).startsWith("fb:");
+const fbList=()=>MISC.filter(isFb).sort((a,b)=>b.at-a.at);
+const fbMine=x=>x.fromEmail?x.fromEmail===myEmail():x.from===(window.Cloud&&Cloud.user);
+// new since I last opened ご意見箱: someone else's opinion, or a reply to one of mine
+const fbNew=()=>{let seen=0;try{seen=Number(localStorage.getItem(FB_SEEN)||0)}catch(e){}return fbList().filter(x=>fbMine(x)?(x.replyAt||0)>seen&&x.replyEmail!==myEmail():x.at>seen).length};
 function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length:0;try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
@@ -528,7 +542,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v28";
+const APP_VER="v29";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -547,6 +561,7 @@ const VIEWS={
         ${tile("route","🧭","周回を組む・送る",stops.length?`${stops.length}か所`:"")}
         ${tile("spot","📍","一覧にない場所","スポットへ行く")}
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
+        ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
       ${pushPromptHtml()}
@@ -759,6 +774,49 @@ const VIEWS={
             DB.push(np);save();st={pid:np.id,out:v.out,back:v.back};
           }else st={pid:"x:"+Date.now().toString(36),tmp:{name:v.name||v.address||"スポット",address:v.address,tel:v.tel,note:v.note,mapLink:v.mapLink},out:v.out,back:v.back};
           ROUTE.stops.push(st);saveRoute();back();toast(`${ROUTE.stops.length}か所目に足しました`)};
+      }};
+  },
+  fb(){
+    let draft={kind:"",text:""};try{draft=JSON.parse(localStorage.getItem(FB_DRAFT))||draft}catch(e){}
+    const list=fbList(),seen=Number(localStorage.getItem(FB_SEEN)||0);
+    const dt=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${hhmm(t)}`};
+    const item=x=>{const mine=fbMine(x),isNew=mine?(x.replyAt||0)>seen&&x.replyEmail!==myEmail():x.at>seen;
+      return `<div class="fbitem${x.done?" fin":""}"><div class="row">${x.kind?`<span class="chip fbk">${esc(x.kind)}</span>`:""}${x.done?`<span class="chip fbdone">対応済み</span>`:""}${isNew?`<span class="chip" style="background:var(--navy);color:var(--on-accent)">新着</span>`:""}</div>
+        <div class="txt">${esc(x.text)}</div><div class="who">${esc(x.from||"")}さん　${dt(x.at)}</div>
+        ${x.reply?`<div class="fbreply"><b>返事${x.replyBy?`（${esc(x.replyBy)}さん）`:""}</b>\n${esc(x.reply)}</div>`:""}
+        <details><summary class="note">${x.reply?"返事を直す・対応済みにする":"返事を書く・対応済みにする"}</summary>
+          <textarea rows="3" data-fbr="${x.id}" placeholder="例：次の版で直します">${esc(x.reply||"")}</textarea>
+          <label class="chk2"><input type="checkbox" data-fbd="${x.id}" ${x.done?"checked":""}><span>対応済み</span></label>
+          <button class="btn" data-fbsave="${x.id}">返事を保存</button>
+          ${mine?`<button class="btn" data-fbdel="${x.id}">この意見を取り消す</button>`:""}</details></div>`};
+    return {title:"ご意見箱",html:`
+      <div class="note">アプリの使いにくい所、こうなったら便利という案、不具合を送ってください。送った人の名前と日時が残り、みんなで読めます。</div>
+      <form class="card" id="fbf">
+        <strong>どんなことですか</strong>
+        <div class="seg" id="fbk" style="flex-wrap:wrap">${FB_KINDS.map(k=>`<button type="button" aria-pressed="${draft.kind===k}" data-k="${k}">${k}</button>`).join("")}</div>
+        <label>内容<textarea id="fbt" rows="5" placeholder="例：今日の周回で、完了ボタンをもっと下にしてほしい">${esc(draft.text)}</textarea></label>
+        <span class="note">どの画面のことか書いてもらえると助かります。</span>
+        <button class="btn primary xl" type="submit">送る</button>
+      </form>
+      <div class="card"><strong>届いた意見（${list.length}件）</strong>${list.length?list.map(item).join(""):`<span class="note">まだありません。最初の1件をどうぞ。</span>`}</div>`,
+      after(){
+        const keep=()=>{try{localStorage.setItem(FB_DRAFT,JSON.stringify(draft))}catch(e){}};
+        $("#fbk").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;draft.kind=draft.kind===b.dataset.k?"":b.dataset.k;keep();document.querySelectorAll("#fbk [data-k]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.k===draft.kind))};
+        $("#fbt").oninput=e=>{draft.text=e.target.value;keep()};
+        $("#fbf").onsubmit=async e=>{e.preventDefault();const text=$("#fbt").value.trim();if(!text){toast("内容を書いてください");return}
+          const now=Date.now(),who=(window.Cloud&&Cloud.enabled&&Cloud.user)||"（名前なし）";
+          MISC.push({id:"fb:"+now.toString(36)+Math.random().toString(36).slice(2,6),name:"ご意見："+who,from:who,fromEmail:myEmail(),at:now,kind:draft.kind,text});
+          try{localStorage.removeItem(FB_DRAFT)}catch(e){}save();render();window.scrollTo(0,0);toast("送りました。ありがとうございます");
+          try{await Cloud.flushNow()}catch(e){}};
+        $("#view").onclick=e=>{
+          const sv=e.target.closest("[data-fbsave]");if(sv){const x=MISC.find(y=>y.id===sv.dataset.fbsave);if(!x)return;
+            const r=document.querySelector(`[data-fbr="${x.id}"]`).value.trim(),d=document.querySelector(`[data-fbd="${x.id}"]`).checked;
+            if(r!==(x.reply||"")){x.reply=r;x.replyBy=(window.Cloud&&Cloud.user)||"";x.replyEmail=myEmail();x.replyAt=Date.now()}
+            x.done=d;save();render();toast("保存しました");return}
+          const dl=e.target.closest("[data-fbdel]");if(dl){if(!dl.dataset.ok){dl.dataset.ok="1";dl.textContent="取り消しますか？もう一度押すと消えます";return}
+            MISC=MISC.filter(y=>y.id!==dl.dataset.fbdel);markDeleted(dl.dataset.fbdel);save();render();toast("取り消しました");return}
+        };
+        try{localStorage.setItem(FB_SEEN,String(Date.now()))}catch(e){}
       }};
   },
   work(arg){
