@@ -269,8 +269,14 @@ const dmUnreadFor=em=>{const sn=dmSeenRow(em).seen||{};return MISC.filter(x=>isD
 const dmUnreadFrom=from=>{const em=myEmail(),sn=dmSeenRow(em).seen||{};return MISC.filter(x=>isDm(x)&&x.to===em&&x.fromEmail===from&&x.at>(sn[from]||0)).length};
 const dmWith=other=>{const em=myEmail();return MISC.filter(x=>isDm(x)&&((x.fromEmail===em&&x.to===other)||(x.fromEmail===other&&x.to===em))).sort((a,b)=>a.at-b.at)};
 // everyone who has opened the app (row "sub:<email>"), except me
-const members=()=>{const em=myEmail();return MISC.filter(x=>String(x.id).startsWith("sub:")&&x.email&&x.email!==em).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"))};
-const memberName=em=>{const r=MISC.find(x=>x.id==="sub:"+em);return (r&&r.name)||em};
+const members=()=>{const em=myEmail();return MISC.filter(x=>String(x.id).startsWith("sub:")&&x.email&&x.email!==em).map(x=>Object.assign({},x,{name:memberName(x.email)})).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"))};
+// 呼び名（藤本さんが決めた名前）。メールはこの公開コードに書かず、メールのSHA-256の先頭16文字で照合する
+const NAME_BY_HASH={"06fcb92f1bd152ed":"広実","33270fcf752e7b6d":"社長","01f829ee5dd97175":"西","b100c008f034b5a1":"扇"};
+const NAME_BY_EMAIL={};
+async function nameReady(extra){const ems=[extra,myEmail(),...MISC.filter(x=>String(x.id).startsWith("sub:")).map(x=>x.email)].filter(e=>e&&!(e in NAME_BY_EMAIL));let added=false;
+  for(const e of new Set(ems)){try{const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(e.trim().toLowerCase())))].map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,16);NAME_BY_EMAIL[e]=NAME_BY_HASH[h]||"";if(NAME_BY_HASH[h])added=true}catch(err){NAME_BY_EMAIL[e]=""}}
+  const me=NAME_BY_EMAIL[myEmail()];if(me)window.TORIHIKI_NAME=me;return added}
+const memberName=em=>{if(NAME_BY_EMAIL[em])return NAME_BY_EMAIL[em];const r=MISC.find(x=>x.id==="sub:"+em);return (r&&r.name)||em};
 function dmMarkRead(from){const em=myEmail();if(!em||!dmUnreadFrom(from))return;let r=MISC.find(y=>y.id==="dmr:"+em);if(!r){r={id:"dmr:"+em,name:"連絡の既読："+(Cloud.user||em),seen:{}};MISC.push(r)}
   r.seen=Object.assign({},r.seen,{[from]:Date.now()});save();setBadge()}
 // the number on a person's app icon: 周回のお知らせ + 未読の連絡
@@ -285,7 +291,7 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
   const un=MISC.filter(x=>isDm(x)&&x.to===em&&x.at>(sn[x.fromEmail]||0));if(!un.length)return "";
   const by={};un.forEach(x=>{(by[x.fromEmail]=by[x.fromEmail]||[]).push(x)});
   return `<div class="card now"><span class="eyebrow">新しい連絡（${un.length}件）</span>${Object.entries(by).map(([f,l])=>{const last=l.sort((a,b)=>b.at-a.at)[0];
-    return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(last.from||"?").slice(0,1))}</span><span class="grow"><strong>${esc(last.from||"")}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
+    return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
 function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail()):0;try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
@@ -588,7 +594,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v31";
+const APP_VER="v32";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -835,7 +841,16 @@ const VIEWS={
       <button class="btn primary xl" data-go="dmsend">✉️ 何人かを選んで送る</button>
       <div class="pick">${rows.length?rows.map(({m,last,n})=>`<button type="button" class="dmrow" data-go="chat" data-arg="${esc(m.email)}"><span class="av">${esc(String(m.name||"?").slice(0,1))}</span>
         <span class="grow"><strong>${esc(m.name)}さん</strong><div class="sub">${last?(last.fromEmail===em?"あなた：":"")+esc(last.text.split("\n")[0]):(m.subs||[]).length?"まだ連絡はありません":"お知らせ未設定（アプリを開くと見えます）"}</div></span>
-        ${last?`<span class="note" style="flex:0 0 auto">${dt(last.at)}</span>`:""}${n?`<span class="dmn">${n}</span>`:""}</button>`).join(""):`<div class="card"><span class="note">まだほかのメンバーがいません。メンバーが一度アプリを開くと、ここに出てきます。</span></div>`}</div>`};
+        ${last?`<span class="note" style="flex:0 0 auto">${dt(last.at)}</span>`:""}${n?`<span class="dmn">${n}</span>`:""}</button>`).join(""):`<div class="card"><span class="note">まだほかのメンバーがいません。下の「メンバーを追加」でGoogleのメールアドレスを入れると、すぐに送れます。</span></div>`}</div>
+      <details class="card" ${rows.length?"":"open"}><summary><strong>メンバーを追加（アプリをまだ開いていない人）</strong></summary>
+        <form id="memf" class="pick"><label>Googleのメールアドレス<input id="memE" type="email" autocomplete="off" placeholder="例：taro@gmail.com"></label>
+        <label>呼び名<input id="memN" placeholder="例：西"></label><span class="note">アプリを許可した（スプレッドシートを共有した）アカウントを入れてください。お知らせは、その人がアプリで「お知らせを受け取る」をオンにすると届きます。</span>
+        <button class="btn" type="submit">追加する</button></form></details>`,
+      after(){$("#memE").onchange=async e=>{const v=e.target.value.trim().toLowerCase();if(!v)return;await nameReady.call(null,v);if(NAME_BY_EMAIL[v]&&!$("#memN").value)$("#memN").value=NAME_BY_EMAIL[v]};
+        $("#memf").onsubmit=async e=>{e.preventDefault();const em=$("#memE").value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast("メールアドレスを確かめてください");return}
+          if(em===myEmail()){toast("自分のアドレスです");return}await nameReady(em);const nm=$("#memN").value.trim()||NAME_BY_EMAIL[em]||em.split("@")[0];
+          let r=MISC.find(x=>x.id==="sub:"+em);if(r){r.email=em;if(!NAME_BY_EMAIL[em])r.name=nm}else{r={id:"sub:"+em,name:nm,email:em,subs:[]};MISC.push(r)}
+          if(!NAME_BY_EMAIL[em])NAME_BY_EMAIL[em]=nm;save();render();toast(`${nm}さんを追加しました`)}}};
   },
   chat(other){
     const em=myEmail(),l=dmWith(other),name=memberName(other),r=MISC.find(x=>x.id==="sub:"+other),seenTo=(dmSeenRow(other).seen||{})[em]||0;
@@ -1103,9 +1118,9 @@ function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki
   while(st.length>1&&["edit","sedit","spot"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
 const editing=()=>["edit","sedit","spot"].includes((stack[stack.length-1]||{}).view);
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
-function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email){r.email=em;save()}}
-function cloudReady(r){
-  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();render();return}
+function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}}
+async function cloudReady(r){
+  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();render();return}
   // The sheet is still empty: the admin loads the first data file once.
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
   $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -1147,7 +1162,7 @@ function boot(){
     onStatus:st=>{if(st==="error")toast("保存できませんでした。電波の良い所で開き直してください")},
     onNeedLogin:()=>{if(!editing()&&Cloud.renewIfNeeded())return;reloginBar()}, // not typing: renew right away (no tap when Google allows)
     // Edits from other people that came back with the save: keep them, without redrawing mid-edit.
-    onSynced:(rows,deleted)=>{DELETED=deleted;splitRows(rows);try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
+    onSynced:(rows,deleted)=>{DELETED=deleted;splitRows(rows);nameReady().then(a=>{if(a&&!editing())render()});try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}},
     onError:e=>console.error(e)
   }).then(r=>{if(!r)return loginCard();cloudReady(r)}).catch(e=>{if(/ログイン/.test(e.message||"")){loginCard();$("#gmsg").textContent=e.message}else cloudFail(e)});
 }
