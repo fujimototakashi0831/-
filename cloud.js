@@ -134,7 +134,7 @@
 
   window.Cloud = {
     enabled,
-    get user() { return user.name || user.email; },
+    get user() { return window.TORIHIKI_NAME || user.name || user.email; }, // 呼び名があればそちら
     get email() { return user.email; },
     // Re-read the sheet (when the app comes back to the front), unless an edit of ours is still waiting.
     async pull() {
