@@ -630,7 +630,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v34";
+const APP_VER="v35";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -1050,7 +1050,7 @@ const VIEWS={
         ${items.length?items.map(x=>`<label class="chk2"><input type="checkbox" data-fxi="${x.id}" ${NJ.pick.ids.includes(x.id)?"checked":""}><span>${esc(x.item)} ${esc(x.qty)}（${esc(x.st)}）</span></label>`).join(""):`<span class="note">${pl}の内職はまだありません。</span>`}
         <label>下の備考欄<textarea id="fxnote" rows="3" placeholder="例：年末は12/26までに出荷をお願いします">${esc(nt.text||"")}</textarea></label>
         <button class="btn primary xl" id="fxprint">🖨 印刷する（FAX機で送る）</button>
-        <span class="note">パソコンから印刷するのがおすすめです。用紙はA4横です。PDFに保存してパソコンFAXで送ることもできます。</span></div>
+        <span class="note">パソコンから印刷するのがおすすめです。用紙はA4横です。</span><span class="note"><b>リコーのPC-FAXで送るとき：</b>印刷画面の左下「システムダイアログを使用して印刷」を押す（または印刷画面を開く前に Ctrl＋Shift＋P）→ プリンターに「RICOH … FAX」を選んで「印刷」→ 出てくるリコーの画面で宛先のFAX番号を入れて送信。</span></div>
       <div class="faxsheet"><div class="fxhead"><span>${esc(pl)}　御中</span><span>${today.getFullYear()}年${today.getMonth()+1}月${today.getDate()}日</span><span>株式会社東洋ビジネス</span></div>
         <table class="fxt"><colgroup><col style="width:18%"><col style="width:8%"><col style="width:9%"><col style="width:22%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col></colgroup><thead><tr><th colspan="7" class="fxtitle">加工予定表</th><th>備考</th></tr>
           <tr><th>品名</th><th>数量</th><th>持ち込み日</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>&nbsp;</th></tr></thead>
