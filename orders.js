@@ -393,8 +393,10 @@ function parseSlip(book){
    const cnt=g.right('本数')?[g.right('本数'),'本']:g.right('枚数')?[g.right('枚数'),'枚']:[g.right('数量'),''];
    const cq=v(cnt[0]);const qty=[v(g.right('長さ')),cq&&/^[\d,，０-９]+$/.test(cq)?cq+cnt[1]:cq].filter(Boolean).join(' × ');
    const ra=g.find('備考');let eta='';if(ra){const rr=rown(ra);for(const c of ['B','C','D']){eta=toDate(s.cells[c+rr],issued);if(eta)break}}
+   // 紙：作業伝票か発注書に「半切・半裁・半才」とあれば、入ってくる枚数は発注の倍（例 1850枚 → 半切 3700枚）
+   let qty2=qty;if(item==='紙仕入れ'){const n=numOf(qty),half=[...Object.values(s.cells),...Object.values(f.C)].some(x=>/半切|半裁|半才/.test(String(x)));if(n&&half)qty2=`${qty}（半切 ${fmt(n*2)}枚）`}
    const fx=SUPOPTS[item];const sup2=fx?(fx.find(x=>Object.values(s.cells).some(c=>String(c).includes(x))||sup.includes(x))||''):sup;
-   if(spec||qty)o.materials.push({item,spec,qty,supplier:sup2,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
+   if(spec||qty)o.materials.push({item,spec,qty:qty2,supplier:sup2,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
   else if(names.includes('納期')&&names.includes('品名')){
    o.materials.push({item:'印刷外注',spec:v(g.right('品名')||''),qty:v(g.right('数量')?[g.right('数量'),g.right('実数')].filter(x=>x&&x!=='実数').join(' '):''),supplier:s.name,eta:toDate(g.right('納期'),issued),status:'未発注'})}
  });
