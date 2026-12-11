@@ -180,6 +180,7 @@ function vOrder(arg){
   const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
   return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",html:`
+    ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':""}
     ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
     <div class="card">
       <div class="o-g2"><label>得意先<input id="fC" value="${E(o.customer)}"></label><label>注文枚数<input id="fQ" inputmode="numeric" value="${E(o.qty)}"></label></div>
@@ -199,6 +200,7 @@ function vOrder(arg){
     <div class="o-foot"><button class="btn primary" id="fSave">保存</button>${isNew?"":'<button class="btn" id="fDel" style="color:var(--warn);border-color:var(--warn)">削除</button>'}</div>`,
     after(){
       const cur=()=>({qty:q("#fQ").value});
+      if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const readMats=()=>[...document.querySelectorAll("#fMats .o-mrow")].map(r=>{const m={};r.querySelectorAll("[data-k]").forEach(i=>m[i.dataset.k]=i.value.trim());
         m.status=pressed(r,"data-ms")?.dataset.ms;
@@ -262,6 +264,9 @@ function vOrder(arg){
       if(q("#fDel"))q("#fDel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消します（元に戻せません）";return}
         MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました")};
     }}}
+
+function showSlip(g){if(!g)return;let d=document.getElementById("oSlip");if(!d){d=document.createElement("dialog");d.id="oSlip";d.className="o-slip";document.body.appendChild(d);d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close()})}
+  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><button type="button" class="btn" data-sclose>閉じる</button></div><div class="o-sw"><table>${g.rows.map(r=>`<tr>${r.map(c=>`<td>${E(c).replace(/\n/g,"<br>")}</td>`).join("")}</tr>`).join("")}</table></div>`;d.showModal()}
 
 /* ---------- 資材・外注の発注と入荷 ---------- */
 let MF="未発注";
@@ -332,6 +337,9 @@ const nrm=v=>String(v??'').replace(/[\s　]/g,'');
 async function readBook(buf){const read=await unzip(buf);
  const ss=[];const sst=await read('xl/sharedStrings.xml');
  if(sst)for(const si of xml(sst).getElementsByTagName('si')){let t='';for(const x of si.getElementsByTagName('t')){if(x.parentNode.localName!=='rPh')t+=x.textContent}ss.push(t)}
+ // 日付の書式のセルは「2026/12/12」の文字にする（作業伝票を見るときにそのまま読めるように）
+ const dateXf=[];const sty=await read('xl/styles.xml');if(sty){const sd=xml(sty);const cf={};for(const n of sd.getElementsByTagName('numFmt'))cf[n.getAttribute('numFmtId')]=n.getAttribute('formatCode')||'';
+  const xfs=sd.getElementsByTagName('cellXfs')[0];if(xfs)for(const x of xfs.getElementsByTagName('xf')){const id=+x.getAttribute('numFmtId');const code=(cf[id]||'').replace(/"[^"]*"|\[[^\]]*\]/g,'');dateXf.push((id>=14&&id<=22)||(id>=27&&id<=36)||(id>=45&&id<=47)||(id>=50&&id<=58)||(!!cf[id]&&/[yd]/i.test(code)))}}
  const rels={};for(const r of xml(await read('xl/_rels/workbook.xml.rels')).getElementsByTagName('Relationship'))rels[r.getAttribute('Id')]=r.getAttribute('Target');
  const book=[];
  for(const sh of xml(await read('xl/workbook.xml')).getElementsByTagName('sheet')){
@@ -339,6 +347,7 @@ async function readBook(buf){const read=await unzip(buf);
   const txt=await read(tg);if(!txt)continue;const cells={};
   for(const c of xml(txt).getElementsByTagName('c')){const r=c.getAttribute('r'),t=c.getAttribute('t');const v=c.getElementsByTagName('v')[0];let val;
    if(t==='s')val=ss[+v?.textContent];else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else if(v)val=t==='str'||t==='e'?v.textContent:(isNaN(+v.textContent)?v.textContent:+v.textContent);
+   if(typeof val==='number'&&val>20000&&val<80000&&dateXf[+c.getAttribute('s')||0]){const d=serial(Math.floor(val));val=`${+d.slice(0,4)}/${+d.slice(5,7)}/${+d.slice(8,10)}`}
    if(val!==undefined&&val!=='')cells[r]=val}
   book.push({name:sh.getAttribute('name'),cells})}
  return book}
@@ -355,6 +364,11 @@ function toDate(v,base){if(typeof v==='number'&&v>30000&&v<80000)return serial(v
  m=s.match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/);if(!m)return '';const b=base?new Date(base):new Date();let y=b.getFullYear();if(+m[1]<b.getMonth()+1-5)y++;return y+'-'+pad(m[1])+'-'+pad(m[2])}
 const after=(s,lab)=>String(s||'').replace(new RegExp('^[\\s\\u3000]*'+lab+'[\\s\\u3000]*(→|->|:|：)?'),'').replace(/^[\s　]+|[\s　]+$/g,'');
 
+// 作業伝票シートの中身を表のまま保存する（空の行・列は詰める。大きすぎるときは入れない）
+function gridOf(sh){const C=sh.cells,ks=Object.keys(C);if(!ks.length)return null;const ci=a=>[...col(a)].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1;
+  const rs=[...new Set(ks.map(rown))].sort((a,b)=>a-b),cs=[...new Set(ks.map(ci))].sort((a,b)=>a-b);
+  const g=rs.map(r=>cs.map(c=>{const k=ks.find(x=>rown(x)===r&&ci(x)===c);return k===undefined?"":String(C[k])}));
+  const out={name:sh.name,rows:g};return JSON.stringify(out).length<20000?out:null}
 function parseSlip(book){
  // リピート商品は作業伝票のシートが並ぶ：伝票発行日がいちばん新しいシートを使う（日付がなければ左から先のもの）
  const slips=book.filter(s=>Object.values(s.cells).some(v=>nrm(v).startsWith('作業伝票')));
@@ -362,7 +376,7 @@ function parseSlip(book){
  const slip=slips.reduce((a,s)=>a&&slipDate(a)>=slipDate(s)?a:s,null)||book[0];const f=finder(slip);
  const issued=toDate(f.below('伝票発行日'));
  const v=x=>String(x??'').trim();
- const o={slipSheet:slips.length>1?slip.name:'',slipCount:slips.length,id:uid(),customer:v(f.below('得意先名')),name:v(f.below('製品名')),qty:v(f.below('注文枚数')),staff:v(f.below('自社担当者')||f.below('担当者'))};
+ const o={slipGrid:gridOf(slip),slipSheet:slips.length>1?slip.name:'',slipCount:slips.length,id:uid(),customer:v(f.below('得意先名')),name:v(f.below('製品名')),qty:v(f.below('注文枚数')),staff:v(f.below('自社担当者')||f.below('担当者'))};
  const comp=f.right('完納'),h1=f.right('頭１')||f.right('頭1');
  o.due=toDate(comp,issued);
  o.dest=after(f.starts('送り先'),'送り先')||'後報';o.shipper=after(f.starts('荷主'),'荷主')||'後報';
@@ -443,6 +457,9 @@ const css=document.createElement("style");css.textContent=`
 .o-pg i{height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:block}.o-pg i b{display:block;height:100%;background:var(--c-shi)}.o-pg em{font-style:normal;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .o-ship{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;font-size:13px;margin-top:6px}.o-ship span{color:var(--muted)}.o-ship b{font-weight:500;word-break:break-all}
 .o-stk{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}.o-stk button{font:inherit;font-weight:800;font-size:16px;min-height:42px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}.o-stk button[aria-pressed="true"]{background:var(--c-shi);border-color:var(--c-shi);color:#fff}
+.o-slip{width:min(96vw,1100px);max-height:90vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}.o-slip::backdrop{background:rgba(0,0,0,.4)}
+.o-sh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}.o-sh .btn{width:auto;margin:0;min-height:36px;padding:4px 14px}
+.o-sw{overflow:auto;max-height:calc(90vh - 60px)}.o-sw table{border-collapse:collapse;font-size:13px}.o-sw td{border:1px solid var(--line);padding:4px 6px;vertical-align:top;min-width:3em;max-width:16em}.o-sw td:empty{background:var(--bg,transparent)}
 .o-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .o-mrow{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}.o-mrow.o-rd{opacity:.75}
 .o-mh{display:flex;gap:8px;align-items:center}.o-mname{font-weight:800;font-size:16px}.o-mh .mini{flex:none;min-height:40px}
