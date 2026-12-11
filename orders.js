@@ -125,7 +125,7 @@ function vOrders(){
       q("#oChips").onclick=e=>{const b=e.target.closest("[data-of]");if(!b)return;LS.f=b.dataset.of;q("#oChips").innerHTML=chipsHtml();q("#oList").innerHTML=listHtml()};
       q("#oList").onclick=e=>{const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen)};
       q("#oFile").onchange=async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;
-        try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();IMP=o;go("order","imp");toast("伝票を読み込みました。確認して保存してください")}
+        try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();IMP=o;go("order","imp");toast(o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
         catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}};
     }}}
 
@@ -343,10 +343,13 @@ function toDate(v,base){if(typeof v==='number'&&v>30000&&v<80000)return serial(v
 const after=(s,lab)=>String(s||'').replace(new RegExp('^[\\s\\u3000]*'+lab+'[\\s\\u3000]*(→|->|:|：)?'),'').replace(/^[\s　]+|[\s　]+$/g,'');
 
 function parseSlip(book){
- const slip=book.find(s=>Object.values(s.cells).some(v=>nrm(v).startsWith('作業伝票')))||book[0];const f=finder(slip);
+ // リピート商品は作業伝票のシートが並ぶ：伝票発行日がいちばん新しいシートを使う（日付がなければ左から先のもの）
+ const slips=book.filter(s=>Object.values(s.cells).some(v=>nrm(v).startsWith('作業伝票')));
+ const slipDate=s=>toDate(finder(s).below('伝票発行日'))||'';
+ const slip=slips.reduce((a,s)=>a&&slipDate(a)>=slipDate(s)?a:s,null)||book[0];const f=finder(slip);
  const issued=toDate(f.below('伝票発行日'));
  const v=x=>String(x??'').trim();
- const o={id:uid(),customer:v(f.below('得意先名')),name:v(f.below('製品名')),qty:v(f.below('注文枚数')),staff:v(f.below('自社担当者')||f.below('担当者'))};
+ const o={slipSheet:slips.length>1?slip.name:'',id:uid(),customer:v(f.below('得意先名')),name:v(f.below('製品名')),qty:v(f.below('注文枚数')),staff:v(f.below('自社担当者')||f.below('担当者'))};
  const comp=f.right('完納'),h1=f.right('頭１')||f.right('頭1');
  o.due=toDate(comp,issued);
  o.dest=after(f.starts('送り先'),'送り先')||'後報';o.shipper=after(f.starts('荷主'),'荷主')||'後報';
@@ -361,7 +364,7 @@ function parseSlip(book){
  o.memo=lines.join('\n');
  // 資材：発注書シート
  o.materials=[];
- book.filter(s=>s!==slip).forEach(s=>{const g=finder(s);const names=Object.values(s.cells).map(nrm);
+ book.filter(s=>!slips.includes(s)&&s!==slip).forEach(s=>{const g=finder(s);const names=Object.values(s.cells).map(nrm);
   const sup=(s.name.split(/[（(]/)[1]||s.name).replace(/[）)]/g,'').trim();
   if(names.includes('品名')&&names.some(x=>x.includes('注文ＦＡＸ')||x.includes('注文FAX'))){
    const kindA=Object.keys(s.cells).find(k=>col(k)==='A'&&rown(k)>4&&!/品名|枚数|本数|長さ|納品先|備考|数量/.test(nrm(s.cells[k])));
@@ -369,11 +372,14 @@ function parseSlip(book){
    const item=kind+'仕入れ';const spec=[v(s.cells['B'+r]),v(s.cells['F'+r])].filter(Boolean).join(' ');
    const qty=[g.right('長さ'),g.right('本数')||g.right('枚数')||g.right('数量')].map(v).filter(Boolean).join(' × ');
    const ra=g.find('備考');let eta='';if(ra){const rr=rown(ra);for(const c of ['B','C','D']){eta=toDate(s.cells[c+rr],issued);if(eta)break}}
-   o.materials.push({item,spec,qty,supplier:sup,eta,status:'未発注'})}
+   if(spec||qty)o.materials.push({item,spec,qty,supplier:sup,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
   else if(names.includes('納期')&&names.includes('品名')){
    o.materials.push({item:'印刷外注',spec:v(g.right('品名')||''),qty:v(g.right('数量')?[g.right('数量'),g.right('実数')].filter(x=>x&&x!=='実数').join(' '):''),supplier:s.name,eta:toDate(g.right('納期'),issued),status:'未発注'})}
  });
- o.materials.forEach(m=>{if(m.item==='印刷外注'&&book.some(s=>s.name===m.supplier)){const sh=book.find(s=>s.name===m.supplier);const g=finder(sh);const q=Object.values(sh.cells).find(x=>/前後|枚/.test(String(x))&&String(x).match(/\d/));m.qty=v(q);const pl=f.right('印刷場所');if(pl)m.supplier=pl}});
+ o.materials.forEach(m=>{if(m.item==='印刷外注'&&book.some(s=>s.name===m.supplier)){const sh=book.find(s=>s.name===m.supplier);const q=Object.values(sh.cells).find(x=>/前後|枚/.test(String(x))&&String(x).match(/\d/));m.qty=v(q)}});
+ // 印刷外注のシートは印刷会社ごとに並んでいる：数量も納期も書いていない会社のシートは入れない
+ o.materials=o.materials.filter(m=>m.item!=='印刷外注'||m.qty||m.eta);
+ const outs=o.materials.filter(m=>m.item==='印刷外注'),pl=v(f.right('印刷場所'));if(pl&&outs.length===1)outs[0].supplier=pl;
  const lr=v(f.right('ラミネート加工'));const lt=/マット|MPP/i.test(lr)?'マットPP':/グロス|PP/i.test(lr)?'グロスPP':'';
  const extra=[];if(lt)extra.push({item:'ラミネート加工',spec:lt,qty:v(f.right('ラミネート加工枚数')),supplier:'',eta:'',status:'未加工'});
  extra.push({item:'製袋加工',spec:bagMatch(v(f.right('機械タイプ')||f.below('機械タイプ'))),qty:'',supplier:'',status:'未着手',batches:[]});
