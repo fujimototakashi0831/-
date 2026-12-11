@@ -196,6 +196,23 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 .chip.fbk{color:var(--navy);border:1px solid var(--navy)}.chip.fbdone{background:var(--c-shi-bg);color:var(--c-shi)}
 .homebtn{font:inherit;font-weight:700;font-size:13px;color:var(--navy);background:var(--surface);border:1px solid var(--navy);border-radius:999px;padding:6px 10px;margin-left:auto;cursor:pointer;white-space:nowrap}
 #homeSlot:not(:empty)+.sample{display:none}
+.njitem{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--navy);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.njitem.late{border-left-color:#c0392b}.njitem.soon{border-left-color:var(--warn)}.njitem.fin{opacity:.7;border-left-color:var(--c-shi)}
+details .njitem{margin-top:8px}
+.njname{font-weight:800;font-size:17px;word-break:break-word}.njqty{font-weight:700;font-size:14px;color:var(--navy);margin-left:8px}
+.njwork{font-size:14px}.njmeta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}.njmeta b{color:var(--ink)}
+.chip.njst{background:var(--c-shz-bg);color:var(--c-shz)}.chip.njst.s1{background:var(--c-tok-bg);color:var(--c-tok)}.chip.njst.s2{background:var(--c-shi-bg);color:var(--c-shi)}.chip.njst.s3{background:var(--line);color:var(--muted)}
+.chip.njpl{border:1px solid var(--line);color:var(--muted)}.chip.njlate{background:#c0392b;color:#fff}.chip.njsoon{background:var(--warn);color:#fff}
+.njsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.njsum div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center;display:flex;flex-direction:column}
+.njsum b{font-size:22px;font-family:var(--f-head)}.njsum span{font-size:12px;color:var(--muted)}.njsum .s1 b{color:var(--c-tok)}.njsum .s2 b{color:var(--c-shi)}
+.faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
+.fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
+.fxt{border-collapse:collapse;width:100%;min-width:640px;font-size:12px;table-layout:fixed}.fxt th,.fxt td{border:1px solid #000;padding:5px 4px;vertical-align:middle;word-break:break-word;color:#000}
+.fxt th{background:#f2f2f2;font-weight:700}.fxt .fxtitle{font-size:18px;letter-spacing:.3em;background:#fff}.fxt td.fxnote{height:70px;vertical-align:top;white-space:pre-wrap}
+@media print{@page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff!important}header.top,.noprint,.toast,.bar,.updbar,#relogin{display:none!important}
+  .app{max-width:none;min-height:0}main{padding:0;gap:0}html,body{height:auto!important}main>*:not(.faxsheet){display:none!important}
+  .faxsheet{border:0;padding:0;overflow:visible}.fxt{min-width:0;font-size:13px}.fxt th,.fxt td{padding:8px 5px}.fxhead{font-size:14px}}
 </style>
 </head>
 <body>
@@ -237,7 +254,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr):/.test(String(x&&x.id));
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn):/.test(String(x&&x.id));
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -261,6 +278,25 @@ const fbMineIds=()=>{try{return JSON.parse(localStorage.getItem(FB_MINE))||[]}ca
 const fbMine=x=>fbMineIds().includes(x.id);
 // new since I last opened ご意見箱: someone else's opinion, or a reply to one of mine
 const fbNew=()=>{let seen=0;try{seen=Number(localStorage.getItem(FB_SEEN)||0)}catch(e){}return fbList().filter(x=>fbMine(x)?(x.replyAt||0)>seen:x.at>seen).length};
+// 内職（刑務所・拘置所へ頼む紙袋の手作業）: one row "nj:<time><random>" per job (place, item, qty, inDate, work, due1-3, note, st).
+// The FAX用紙（加工予定表）'s bottom 備考 is kept per place in row "njn:<place>". Everyone can read and change everything.
+const NJ_PLACES=["広島刑務所","広島拘置所"],NJ_ST=["持ち込み前","作業中","完了","引取・出荷済み"],NJ_SHORT={"広島刑務所":"刑務所","広島拘置所":"拘置所"};
+const NJ={place:"すべて",fax:"広島刑務所",pick:null};
+const isNj=x=>String(x.id).startsWith("nj:");
+const njList=()=>MISC.filter(isNj).sort((a,b)=>(a.inDate||"0").localeCompare(b.inDate||"0")||a.at-b.at);
+const njOpen=()=>njList().filter(x=>x.st!==NJ_ST[3]);
+const njNote=pl=>MISC.find(y=>y.id==="njn:"+pl);
+// 納期 is free text like "12/21 完" or "随時"; read the first 月/日 in it (the nearest year) to warn before it is late
+function njDue(x){const m=String(x.due1||"").match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/);if(!m)return null;const now=new Date();let d=new Date(now.getFullYear(),+m[1]-1,+m[2]);
+  if(d-now>200*864e5)d.setFullYear(d.getFullYear()-1);else if(now-d>160*864e5)d.setFullYear(d.getFullYear()+1);return ymd(d)}
+function njWarn(x){if(x.st===NJ_ST[2]||x.st===NJ_ST[3])return "";const d=njDue(x);if(!d)return "";const t=ymd(new Date());if(d<t)return "late";if(d<=addDays(t,3))return "soon";return ""}
+const njIn=x=>x.inDate?`${+x.inDate.slice(5,7)}/${+x.inDate.slice(8,10)}`:(x.st&&x.st!==NJ_ST[0]?"済":"");
+const njPid=pl=>{const p=DB.find(p=>normQ(p.name).includes(normQ(pl)))||DB.find(p=>normQ(p.name).includes(normQ(NJ_SHORT[pl]||pl)));return p&&p.id};
+// 引取に行く: put the place in 今日の周回 with "品名 数量" under 持って帰る
+function njToRoute(x){const pid=njPid(x.place);if(!pid){toast(`取引先一覧に「${x.place}」がありません`);return false}
+  const what=[x.item,x.qty].filter(Boolean).join(" ");let st=ROUTE.stops.find(s=>s.pid===pid);
+  if(!st){st=withAsks({pid,out:"",back:""});ROUTE.stops.push(st)}
+  if(!(st.back||"").includes(what))st.back=[st.back,what].filter(Boolean).join("、");saveRoute();return true}
 // 連絡（LINEのような個別メッセージ）: one row "dm:<time><random>" per message and receiver (from/fromEmail/to/toName/at/text).
 // The receiver's own row "dmr:<email>" keeps, per sender, the time read up to (so "既読" shows to the sender, and nobody overwrites anyone).
 const isDm=x=>String(x.id).startsWith("dm:");
@@ -594,7 +630,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v33";
+const APP_VER="v34";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -615,6 +651,7 @@ const VIEWS={
         ${tile("spot","📍","一覧にない場所","スポットへ行く")}
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
         ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
+        ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[2]).length;return tile("nai","🧰","内職の進捗",o.length?`作業中 ${wk}件・完了 ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
@@ -933,6 +970,99 @@ const VIEWS={
         try{localStorage.setItem(FB_SEEN,String(Date.now()))}catch(e){}
       }};
   },
+  nai(){
+    const all=njList(),pl=NJ.place,inPl=x=>pl==="すべて"||x.place===pl;
+    const open=all.filter(x=>inPl(x)&&x.st!==NJ_ST[3]).sort((a,b)=>(njDue(a)||"9999").localeCompare(njDue(b)||"9999")),fin=all.filter(x=>inPl(x)&&x.st===NJ_ST[3]).reverse();
+    const cnt=s=>open.filter(x=>x.st===s).length;
+    const card=x=>{const w=njWarn(x),i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1];
+      return `<div class="njitem ${w}${x.st===NJ_ST[3]?" fin":""}">
+        <div class="row"><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span><span class="chip njpl">${esc(NJ_SHORT[x.place]||x.place)}</span>${w==="late"?'<span class="chip njlate">納期すぎ</span>':w==="soon"?'<span class="chip njsoon">納期まぢか</span>':""}</div>
+        <div class="njname">${esc(x.item)}${x.qty?`<span class="njqty">${esc(x.qty)}</span>`:""}</div>
+        ${x.work?`<div class="njwork">${esc(x.work)}</div>`:""}
+        <div class="njmeta">${njIn(x)?`<span>持ち込み <b>${esc(njIn(x))}</b></span>`:""}${[x.due1,x.due2,x.due3].filter(Boolean).map((d,k)=>`<span>納期${k+1} <b>${esc(d)}</b></span>`).join("")}</div>
+        ${x.note?`<div class="note">備考：${esc(x.note)}</div>`:""}
+        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[2]?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
+    return {title:"内職の進捗",html:`
+      <div class="note">広島刑務所・広島拘置所にお願いしている内職（手作業）の一覧です。状態はボタンで「持ち込み前 → 作業中 → 完了 → 引取・出荷済み」と進めます。</div>
+      <div class="seg" id="njpl">${["すべて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:NJ_SHORT[k]}</button>`).join("")}</div>
+      <div class="njsum">${NJ_ST.slice(0,3).map((s,k)=>`<div class="s${k}"><b>${cnt(s)}</b><span>${s}</span></div>`).join("")}</div>
+      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ 新しく依頼する</button><button class="btn" data-go="naifax" data-arg="${pl==="すべて"?"":pl}">🖨 FAX用紙（加工予定表）</button></div>
+      ${open.length?open.map(card).join(""):`<div class="card"><span class="note">進行中の内職はありません。</span></div>`}
+      ${fin.length?`<details class="card"><summary><strong>引取・出荷済み（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
+      <details class="card"><summary class="note">Excelの内容を取り込む（最初だけ）</summary>
+        <span class="note">Claudeが作った取り込みファイル（.json）を選びます。同じものは二重に入りません。</span>
+        <input type="file" id="njimp" accept=".json,application/json"></details>`,
+      after(){
+        $("#njpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.place=b.dataset.k;render()};
+        $("#njimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+          try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(x=>x&&x.item&&x.place))throw new Error("形式が違います");let n=0;
+            for(const x of arr){const id=x.id&&String(x.id).startsWith("nj:")?x.id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+              if(MISC.some(y=>y.id===id)||DELETED.includes(id))continue;MISC.push(Object.assign({st:NJ_ST[0],at:Date.now()},x,{id,name:"内職："+x.item}));n++}
+            save();render();toast(`${n}件を取り込みました`)}catch(err){toast("取り込めませんでした："+err.message)}};
+        $("#view").onclick=e=>{
+          const nb=e.target.closest("[data-njnext]");if(nb){const x=MISC.find(y=>y.id===nb.dataset.njnext);if(!x)return;const i=NJ_ST.indexOf(x.st);x.st=NJ_ST[Math.min(NJ_ST.length-1,i+1)];
+            if(x.st===NJ_ST[1]&&!x.inDate)x.inDate=ymd(new Date());x.upd=Date.now();x.updBy=Cloud.user||"";save();render();toast(`「${x.st}」にしました`);return}
+          const rb=e.target.closest("[data-njroute]");if(rb){const x=MISC.find(y=>y.id===rb.dataset.njroute);if(x&&njToRoute(x)){toast(`周回に入れました（持って帰る：${x.item}）`);go("route")}return}
+        };
+      }};
+  },
+  naiedit(arg){
+    const ex=arg&&String(arg).startsWith("nj:")?MISC.find(y=>y.id===arg):null;
+    const x=ex?Object.assign({},ex):{place:arg&&String(arg).startsWith("pl:")?arg.slice(3):NJ_PLACES[0],item:"",qty:"",inDate:"",work:"",due1:"",due2:"",due3:"",note:"",st:NJ_ST[0]};
+    const fi=(k,lab,ph="",type="text")=>`<label>${lab}<input id="n-${k}" type="${type}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
+    return {title:ex?"内職を直す":"内職を依頼する",html:`
+      <form class="card" id="nf">
+        <strong>依頼先</strong>
+        <div class="seg" id="n-place">${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${x.place===k}" data-k="${k}">${k}</button>`).join("")}</div>
+        ${fi("item","品名","例：厳島神社 手提げ")}
+        <div class="row"><div class="grow">${fi("qty","数量","例：500枚")}</div><div class="grow">${fi("inDate","持ち込み日","","date")}</div></div>
+        ${fi("work","加工内容","例：2枚貼り（A・Bあり）・口・底・穴・紐")}
+        <div class="row"><div class="grow">${fi("due1","納期１","例：12/21 完")}</div><div class="grow">${fi("due2","納期２")}</div><div class="grow">${fi("due3","納期３")}</div></div>
+        <span class="note">納期は「12/21 完」「随時でき次第 出荷」など、FAXに書く通りでOKです。日付を書くと近づいたら色が変わります。</span>
+        ${fi("note","備考（任意）")}
+        <strong>状態</strong>
+        <div class="seg" id="n-st" style="flex-wrap:wrap">${NJ_ST.map(k=>`<button type="button" aria-pressed="${(x.st||NJ_ST[0])===k}" data-k="${k}">${k}</button>`).join("")}</div>
+        <button class="btn primary xl" type="submit">保存</button>
+        ${ex?`<button class="btn" type="button" id="ndel">この内職を消す</button>`:""}
+      </form>`,
+      after(){
+        const segPick=(id,k)=>{$(id).onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;x[k]=b.dataset.k;$(id).querySelectorAll("[data-k]").forEach(y=>y.setAttribute("aria-pressed",y.dataset.k===x[k]))}};
+        segPick("#n-place","place");segPick("#n-st","st");
+        $("#nf").onsubmit=e=>{e.preventDefault();const v={};for(const k of ["item","qty","inDate","work","due1","due2","due3","note"])v[k]=$("#n-"+k).value.trim();
+          if(!v.item){toast("品名を入れてください");return}
+          const row=ex||{id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
+          Object.assign(row,v,{place:x.place,st:x.st,name:"内職："+v.item,upd:Date.now(),updBy:Cloud.user||""});if(!ex)MISC.push(row);
+          NJ.place=NJ.place==="すべて"?"すべて":x.place;save();back();toast("保存しました")};
+        if($("#ndel"))$("#ndel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
+          MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
+      }};
+  },
+  naifax(arg){
+    if(arg&&NJ_PLACES.includes(arg))NJ.fax=arg;const pl=NJ.fax;
+    const items=njList().filter(x=>x.place===pl);
+    if(!NJ.pick||NJ.pick.pl!==pl)NJ.pick={pl,ids:items.filter(x=>x.st!==NJ_ST[3]).map(x=>x.id)};
+    const sel=items.filter(x=>NJ.pick.ids.includes(x.id)),nt=njNote(pl)||{text:""};
+    const today=new Date(),rows=Math.max(8,sel.length);
+    const tr=x=>x?`<tr><td>${esc(x.item)}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td>${esc(x.work)}</td><td>${esc(x.due1)}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`:`<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+    return {title:"FAX用紙（加工予定表）",html:`
+      <div class="seg noprint" id="fxpl">${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k}</button>`).join("")}</div>
+      <div class="card noprint"><strong>FAXに載せる内職</strong>
+        ${items.length?items.map(x=>`<label class="chk2"><input type="checkbox" data-fxi="${x.id}" ${NJ.pick.ids.includes(x.id)?"checked":""}><span>${esc(x.item)} ${esc(x.qty)}（${esc(x.st)}）</span></label>`).join(""):`<span class="note">${pl}の内職はまだありません。</span>`}
+        <label>下の備考欄<textarea id="fxnote" rows="3" placeholder="例：年末は12/26までに出荷をお願いします">${esc(nt.text||"")}</textarea></label>
+        <button class="btn primary xl" id="fxprint">🖨 印刷する（FAX機で送る）</button>
+        <span class="note">パソコンから印刷するのがおすすめです。用紙はA4横です。PDFに保存してパソコンFAXで送ることもできます。</span></div>
+      <div class="faxsheet"><div class="fxhead"><span>${esc(pl)}　御中</span><span>${today.getFullYear()}年${today.getMonth()+1}月${today.getDate()}日</span><span>株式会社東洋ビジネス</span></div>
+        <table class="fxt"><colgroup><col style="width:18%"><col style="width:8%"><col style="width:9%"><col style="width:22%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col></colgroup><thead><tr><th colspan="7" class="fxtitle">加工予定表</th><th>備考</th></tr>
+          <tr><th>品名</th><th>数量</th><th>持ち込み日</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>&nbsp;</th></tr></thead>
+          <tbody>${Array.from({length:rows},(_,k)=>tr(sel[k])).join("")}</tbody>
+          <tfoot><tr><td colspan="8" class="fxnote"><b>備考</b>　${esc(nt.text||"")}</td></tr></tfoot></table></div>`,
+      after(){
+        $("#fxpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.fax=b.dataset.k;render()};
+        document.querySelectorAll("[data-fxi]").forEach(c=>c.onchange=()=>{NJ.pick.ids=c.checked?[...NJ.pick.ids,c.dataset.fxi]:NJ.pick.ids.filter(i=>i!==c.dataset.fxi);render()});
+        $("#fxnote").onchange=e=>{let r=njNote(pl);if(!r){r={id:"njn:"+pl,name:"FAX用紙の備考："+pl};MISC.push(r)}r.text=e.target.value.trim();save();render()};
+        $("#fxprint").onclick=()=>{const r=njNote(pl),v=$("#fxnote").value.trim();if((r&&r.text||"")!==v){$("#fxnote").onchange({target:$("#fxnote")})}setTimeout(()=>window.print(),50)};
+      }};
+  },
   work(arg){
     if(!WK.ym){const now=ymd(new Date()).slice(0,7);WK.ym=now<HOL_FROM?HOL_FROM:now;WK.y=+WK.ym.slice(0,4);WK.mode="year"}
     if(WK.mode==="year"&&!WK.edit){
@@ -1115,8 +1245,8 @@ const VIEWS={
 };
 // after the no-tap Google sign-in (or an app update) the page reloads: go back to the screen the person was on
 function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki-stack-v1")||"null");if(!Array.isArray(st)||!st.length||!["home","today"].includes(st[0].view))return;
-  while(st.length>1&&["edit","sedit","spot"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
-const editing=()=>["edit","sedit","spot"].includes((stack[stack.length-1]||{}).view);
+  while(st.length>1&&["edit","sedit","spot","naiedit","naifax"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
+const editing=()=>["edit","sedit","spot","naiedit","naifax"].includes((stack[stack.length-1]||{}).view);
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
 function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}}
 async function cloudReady(r){
@@ -1174,7 +1304,7 @@ async function checkVersion(manual){
   try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});const j=await r.json();
     if(!j.v||j.v===APP_VER){if(manual)toast(`最新の版（${APP_VER}）です`);return}
     const v=(stack[stack.length-1]||{}).view;const tries=+(sessionStorage.getItem("torihiki-upd-"+j.v)||0);
-    if(!manual&&(["edit","sedit","spot"].includes(v)||tries>=2)){showUpd(j.v);return}
+    if(!manual&&(["edit","sedit","spot","naiedit","naifax"].includes(v)||tries>=2)){showUpd(j.v);return}
     sessionStorage.setItem("torihiki-upd-"+j.v,tries+1);await hardReload()}catch(e){if(manual)toast("確かめられませんでした（電波を確認してください）")}}
 async function hardReload(){toast("新しい版に更新しています…");
   try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}
