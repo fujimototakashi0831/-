@@ -393,8 +393,10 @@ function parseSlip(book){
    const cnt=g.right('本数')?[g.right('本数'),'本']:g.right('枚数')?[g.right('枚数'),'枚']:[g.right('数量'),''];
    const cq=v(cnt[0]);const qty=[v(g.right('長さ')),cq&&/^[\d,，０-９]+$/.test(cq)?cq+cnt[1]:cq].filter(Boolean).join(' × ');
    const ra=g.find('備考');let eta='';if(ra){const rr=rown(ra);for(const c of ['B','C','D']){eta=toDate(s.cells[c+rr],issued);if(eta)break}}
-   // 紙：作業伝票か発注書に「半切・半裁・半才」とあれば、入ってくる枚数は発注の倍（例 1850枚 → 半切 3700枚）
-   let qty2=qty;if(item==='紙仕入れ'){const n=numOf(qty),half=[...Object.values(s.cells),...Object.values(f.C)].some(x=>/半切|半裁|半才/.test(String(x)));if(n&&half)qty2=`${qty}（半切 ${fmt(n*2)}枚）`}
+   // 紙：入ってくる枚数＝発注枚数×切り数（半切・半裁・半才＝2倍、3切＝3倍、全紙＝そのまま）。発注書を先に見て、なければ作業伝票
+   let qty2=qty;if(item==='紙仕入れ'){const n=numOf(qty);
+    const cutOf=cells=>{for(const x of Object.values(cells)){const t=String(x).normalize('NFKC');if(/半切|半裁|半才/.test(t))return [2,'半切'];if(/(3|三)切/.test(t))return [3,'3切'];if(/全紙/.test(t))return [1,'全紙']}return null};
+    const c=cutOf(s.cells)||cutOf(f.C);if(n&&c)qty2=c[0]>1?`${qty}（${c[1]} ${fmt(n*c[0])}枚）`:`${qty}（全紙）`}
    const fx=SUPOPTS[item];const sup2=fx?(fx.find(x=>Object.values(s.cells).some(c=>String(c).includes(x))||sup.includes(x))||''):sup;
    if(spec||qty)o.materials.push({item,spec,qty:qty2,supplier:sup2,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
   else if(names.includes('納期')&&names.includes('品名')){
