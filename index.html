@@ -647,7 +647,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v39";
+const APP_VER="v40";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -1053,8 +1053,8 @@ const VIEWS={
         segPick("#n-place","place");segPick("#n-st","st");
         $("#nf").onsubmit=e=>{e.preventDefault();const v={};for(const k of ["item","qty","inDate","work","due1","due2","due3","note"])v[k]=$("#n-"+k).value.trim();
           if(!v.item){toast("品名を入れてください");return}
-          const row=ex||{id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
-          Object.assign(row,v,{place:x.place,st:x.st,stv2:1,name:"内職："+v.item,upd:Date.now(),updBy:Cloud.user||""});if(!ex)MISC.push(row);
+          const live=ex&&MISC.find(y=>y.id===ex.id);const row=live||ex||{id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
+          Object.assign(row,v,{place:x.place,st:x.st,stv2:1,name:"内職："+v.item,upd:Date.now(),updBy:Cloud.user||""});if(!live)MISC.push(row);
           NJ.place=NJ.place==="すべて"?"すべて":x.place;save();back();toast("保存しました")};
         if($("#ndel"))$("#ndel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
           MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
@@ -1232,7 +1232,7 @@ const VIEWS={
           x.name="【予定】"+x.date+" "+sPlace(x).name;
           if(!editing||editing.date!==x.date){const same=SCHED.filter(y=>y.date===x.date&&(!editing||y.id!==editing.id));x.ord=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1}
           if(!editing){x.id="sch:"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);x.by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";x.done=false;SCHED.push(x)}
-          else Object.assign(editing,x);
+          else{const live=SCHED.find(y=>y.id===editing.id);if(live)Object.assign(live,x);else SCHED.push(Object.assign(editing,x))}
           cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast("予定を保存しました")};
         if(editing){$("#sdel").onclick=()=>$("#sdelConfirm").hidden=false;
           $("#sdelYes").onclick=()=>{SCHED=SCHED.filter(y=>y.id!==editing.id);markDeleted(editing.id);save();back();toast("予定を消しました")}}
@@ -1260,7 +1260,7 @@ const VIEWS={
           v.people=$("#e-people").value.split("\n").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s　]+([+\d][\d\-\s]*)$/);return m?{name:m[1].trim(),tel:m[2].trim()}:{name:x,tel:""}});
           if(id&&p.guess&&v.type!==p.type)p.guess=false;
           if(!v.name){toast("会社名を入れてください");return}
-          if(id){Object.assign(p,v);save();back()}
+          if(id){const cur=P(id);if(cur)Object.assign(cur,v);else DB.push(Object.assign(p,v));save();back()} // 編集中に一覧が読み直されても、いまの一覧の会社に保存する
           else{const np=Object.assign({id:"p"+Date.now().toString(36)},v);DB.push(np);save();stack.pop();go("partner",np.id)}
           toast("保存しました")};
         if(id){$("#del").onclick=()=>$("#delConfirm").hidden=false;
