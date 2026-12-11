@@ -263,7 +263,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了を見た時刻
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -325,7 +325,7 @@ const memberName=em=>{if(NAME_BY_EMAIL[em])return NAME_BY_EMAIL[em];const r=MISC
 function dmMarkRead(from){const em=myEmail();if(!em||!dmUnreadFrom(from))return;let r=MISC.find(y=>y.id==="dmr:"+em);if(!r){r={id:"dmr:"+em,name:"連絡の既読："+(Cloud.user||em),seen:{}};MISC.push(r)}
   r.seen=Object.assign({},r.seen,{[from]:Date.now()});save();setBadge()}
 // the number on a person's app icon: 周回のお知らせ + 未読の連絡
-const unreadFor=em=>MISC.filter(x=>isMsg(x)&&x.to===em&&msgState(x)).length+dmUnreadFor(em);
+const unreadFor=em=>MISC.filter(x=>isMsg(x)&&x.to===em&&msgState(x)).length+dmUnreadFor(em)+ORD.shipNew(em).length;
 async function sendDm(toList,text){const now=Date.now(),grp=now.toString(36);
   MISC.filter(x=>isDm(x)&&now-(x.at||0)>90*864e5).forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // 90日で消える
   toList.forEach((to,i)=>MISC.push({id:"dm:"+grp+i+Math.random().toString(36).slice(2,5),name:`連絡 → ${memberName(to)}さん`,from:Cloud.user,fromEmail:myEmail(),to,toName:memberName(to),at:now,grp,text}));
@@ -337,7 +337,7 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
   const by={};un.forEach(x=>{(by[x.fromEmail]=by[x.fromEmail]||[]).push(x)});
   return `<div class="card now"><span class="eyebrow">新しい連絡（${un.length}件）</span>${Object.entries(by).map(([f,l])=>{const last=l.sort((a,b)=>b.at-a.at)[0];
     return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
-function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail()):0;try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
+function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
 async function ensureKey(){let k=pushKey();if(k&&k.pub&&k.jwk)return k;const nk=await Push.newKeys();if(!k){k={id:"key:push",name:"お知らせの鍵（消さないでください）",relay:""};MISC.push(k)}Object.assign(k,nk);save();return k}
@@ -649,7 +649,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v44";
+const APP_VER="v45";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -661,6 +661,7 @@ const VIEWS={
     return {title:"東洋ビジネス",html:`
       <div class="hello"><div class="hd">${who}${hello}</div><div class="note">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）${kind==="red"?"　休日":kind==="co"?"　会社の休日":""}</div></div>
       ${dmInboxHtml()}
+      ${ORD.shipHtml()}
       ${inboxHtml()}
       ${(()=>{const ps=DB.filter(p=>asksOf(p).length);return ps.length?`<div class="askbox"><strong>📌 頼まれもの（${ps.reduce((n,p)=>n+asksOf(p).length,0)}件）</strong>${ps.map(p=>`<button type="button" class="askrow open" data-go="partner" data-arg="${p.id}"><span class="grow"><b>${esc(p.name)}</b>：${asksOf(p).map(a=>esc(a.text)).join("、")}</span><span aria-hidden="true">›</span></button>`).join("")}</div>`:""})()}
       <div class="tiles">
