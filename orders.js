@@ -16,12 +16,12 @@ const E=s=>esc(s);
 const q=s=>document.querySelector(s);
 
 /* ---------- 工程の定義 ---------- */
-const FLOW=["紙仕入れ","印刷外注","紐仕入れ","ケース仕入れ","底ボール仕入れ","ラミネート加工","製袋加工","内職加工","引き上げ状況","梱包作業","発送"];
+const FLOW=["紙仕入れ","印刷外注","紐仕入れ","ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","製袋加工","内職加工","引き上げ状況","梱包作業","発送"];
 const PROC=["製袋加工","内職加工","引き上げ状況","梱包作業","発送"];          // 日付・枚数を分けて記録する作業
 const RECV=["紐仕入れ"];                                                     // 入荷を日付・数量・確認者で記録する（印刷外注は確認者ボタンだけ）
 const PAPER=["豊田紙販売","東洋紙商事","広島洋紙"];
-const SUPOPTS={"紙仕入れ":PAPER,"底ボール仕入れ":PAPER};                     // 発注先が決まっている資材（ボタンで選ぶ）
-const SUPDEF={"底ボール仕入れ":"豊田紙販売"};                                // 発注先の初期値（底紙・口紙は豊田紙販売）             // 発注先が決まっている資材（ボタンで選ぶ）
+const SUPOPTS={"紙仕入れ":PAPER,"底ボール仕入れ":PAPER,"口紙仕入れ":PAPER};                     // 発注先が決まっている資材（ボタンで選ぶ）
+const SUPDEF={"底ボール仕入れ":"豊田紙販売","口紙仕入れ":"豊田紙販売"};                                // 発注先の初期値（底紙・口紙は豊田紙販売）             // 発注先が決まっている資材（ボタンで選ぶ）
 const STOCK=["紐仕入れ"];
 const WORKERS=["中國","藤本","広実"],WORKER_ITEMS=["ラミネート加工","製袋加工"];        // 作業者の担当（ボタンで選ぶ・複数可）
 const workerCtl=m=>{const sel=String(m.worker||"").split("・");return `<label>作業者の担当</label><div class="seg o-wrap">${WORKERS.map(x=>`<button type="button" data-wopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input type="hidden" data-k="worker" value="${E(m.worker||"")}">`};                                                    // 「自社在庫」を選べる資材
@@ -177,7 +177,7 @@ function vOrder(arg){
   const src=arg==="imp"?IMP:arg==="new"?null:all().find(x=>x.id===arg);
   if(arg!=="new"&&arg!=="imp"&&!src)return {title:"案件",html:'<div class="empty">この案件は見つかりません（消された可能性があります）</div>'};
   const imported=arg==="imp";const isNew=!src||imported;
-  const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
+  const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
   return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",html:`
     ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
