@@ -23,6 +23,7 @@ const PAPER=["豊田紙販売","東洋紙商事","広島洋紙"];
 const SUPOPTS={"紙仕入れ":PAPER,"底ボール仕入れ":PAPER,"口紙仕入れ":PAPER};                     // 発注先が決まっている資材（ボタンで選ぶ）
 const SUPDEF={"底ボール仕入れ":"豊田紙販売","口紙仕入れ":"豊田紙販売"};                                // 発注先の初期値（底紙・口紙は豊田紙販売）             // 発注先が決まっている資材（ボタンで選ぶ）
 const STOCK=["紐仕入れ"];
+const BATCH_BY=["引き上げ状況","梱包作業"];                                  // 記録の行ごとに作業者を選ぶ工程
 const WORKERS=["中國","藤本","広実"],WORKER_ITEMS=["ラミネート加工","製袋加工"];        // 作業者の担当（ボタンで選ぶ・複数可）
 const workerCtl=m=>{const sel=String(m.worker||"").split("・");return `<label>作業者の担当</label><div class="seg o-wrap">${WORKERS.map(x=>`<button type="button" data-wopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input type="hidden" data-k="worker" value="${E(m.worker||"")}">`};                                                    // 「自社在庫」を選べる資材
 const RENAME={"内職作業":"内職加工","検品・梱包":"梱包作業"};
@@ -97,7 +98,7 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
   const pl=r.map(m=>{const proc=isProc(m),dn=rowDone(m),now=m===c,s=m.status||(proc?"未着手":isLami(m)?"未加工":"未発注");let det="";
     if(proc){const t=target(m,o),d=doneSum(m);const pc=t?Math.min(100,Math.round(d/t*100)):(dn?100:0);const nx=(m.batches||[]).filter(b=>!b.done&&b.date).sort((a,b)=>a.date.localeCompare(b.date))[0];
       const pre={"梱包作業":"梱包済 ","引き上げ状況":"引き上げ済 ","発送":"発送済 "}[m.item]||"";
-      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}`}
+      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}${BATCH_BY.includes(m.item)?(m.batches||[]).filter(b=>b.done&&(b.qty||b.by)).map(b=>`<div class="note">✓ ${b.date?md(b.date)+" ":""}${b.qty?fmt(numOf(b.qty))+"枚":""}${b.by?"（"+E(b.by)+"）":"（作業者未入力）"}</div>`).join(""):""}`}
     else if(isLami(m)){const late=m.eta&&!dn&&m.eta<TODAY();det=`<div class="note">${E([m.spec,m.qty?"加工枚数 "+fmt(numOf(m.qty))+"枚":"",m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>${m.eta?`<div class="note${late?" o-late":""}">加工予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     else{const late=m.eta&&!dn&&m.eta<TODAY();const rv=m.recv||[];const rt=recvTarget(m,o),rs=recvSum(m),u=unitOf(m);
       det=`<div class="note">${E([m.spec,m.qty,m.supplier].filter(Boolean).join(" / "))}</div>${isRecv(m)&&rv.length?`<div class="o-pg"><i><b style="width:${rt?Math.min(100,Math.round(rs/rt*100)):100}%"></b></i><em>入荷 ${fmt(rs)}${rt?" / "+fmt(rt):""}${E(u)}</em></div>${rv.map(x=>`<div class="note">✓ ${md(x.date)} ${x.qty?fmt(numOf(x.qty))+E(u):""}${x.by?`（確認 ${E(x.by)}）`:"（確認者未入力）"}</div>`).join("")}`:""}${m.eta?`<div class="note${late?" o-late":""}">${isOut(m)?"納品":"入荷"}予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
@@ -154,7 +155,7 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
       ${pick?`<label>引き上げ先（複数選べます）</label><div class="seg o-wrap">${PICK.map(x=>`<button type="button" data-sopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input data-k="supplier" value="${E(m.supplier)}" placeholder="上から選ぶか、ほかの引き上げ先を入力">`:""}
       <label>内容</label>${specCtl(m)}${WORKER_ITEMS.includes(m.item)?workerCtl(m):""}
       <label>${ship?"発送の予定と実績（分納）":pick?"引き上げの予定と実績（分けて記録できます）":m.item==="梱包作業"?"梱包の途中経過（分けて記録できます）":"戻り・完了の記録（分けて記録できます）"}</label>
-      <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}">${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button></div>`).join("")}</div>
+      <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}">${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button>${BATCH_BY.includes(m.item)?`<div class="o-bby"><span>作業者</span>${WORKERS.map(x=>`<button type="button" data-bby="${x}" aria-pressed="${String(b.by||"").split("・").includes(x)}">${x}</button>`).join("")}</div>`:""}</div>`).join("")}</div>
       <div class="o-bsum">${t?`<b>${doneW} ${fmt(d)}</b> / ${fmt(t)}枚${t-d>0?`（残り ${fmt(t-d)}枚）`:""}${plan?` <span class="note${d+plan>t?" o-late":""}">これからの予定 ${fmt(plan)}枚${d+plan>t?`（注文枚数より ${fmt(d+plan-t)}枚多い）`:""}</span>`:""}`:`<b>${doneW} ${fmt(d)}枚</b>`}</div>
       <button type="button" class="btn" data-badd>＋ ${ship?"発送予定を追加":"記録を追加"}</button>`}
   else if(lami)body=`<div class="o-g2"><label>加工枚数<input data-k="qty" inputmode="numeric" value="${E(m.qty)}" placeholder="${o.qty?fmt(numOf(o.qty)):"枚数"}"></label><label>加工の種類${specCtl(m)}</label></div>
@@ -204,7 +205,7 @@ function vOrder(arg){
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const readMats=()=>[...document.querySelectorAll("#fMats .o-mrow")].map(r=>{const m={};r.querySelectorAll("[data-k]").forEach(i=>m[i.dataset.k]=i.value.trim());
         m.status=pressed(r,"data-ms")?.dataset.ms;
-        if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked}));
+        if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked,...(l.querySelector("[data-bby]")?{by:[...l.querySelectorAll('[data-bby][aria-pressed="true"]')].map(x=>x.dataset.bby).join("・")}:{})}));
           if(!PST.includes(m.status))m.status="未着手";const t=target(m,cur()),d=doneSum(m);if(t&&d>=t)m.status="完了";else if(d>0&&m.status==="未着手")m.status="作業中"}
         else if(isLami(m)){if(!LST.includes(m.status))m.status="未加工"}
         else{if(!BST.includes(m.status))m.status="未発注";
@@ -225,6 +226,7 @@ function vOrder(arg){
       view.onclick=e=>{
         const dt=e.target.closest("[data-odate]");if(dt){openPicker(dt);return}
         const r=e.target.closest(".o-mrow");if(!r)return;const i=+r.dataset.i;
+        const bb=e.target.closest("[data-bby]");if(bb){bb.setAttribute("aria-pressed",bb.getAttribute("aria-pressed")!=="true");return}
         const wb=e.target.closest("[data-wopt]");if(wb){wb.setAttribute("aria-pressed",wb.getAttribute("aria-pressed")!=="true");r.querySelector("[data-k=worker]").value=[...r.querySelectorAll('[data-wopt][aria-pressed="true"]')].map(x=>x.dataset.wopt).join("・");return}
         const sb=e.target.closest("[data-sopt]");if(sb){sb.setAttribute("aria-pressed",sb.getAttribute("aria-pressed")!=="true");const inp=r.querySelector("[data-k=supplier]");const others=inp.value.split("・").map(x=>x.trim()).filter(x=>x&&!PICK.includes(x));
           inp.value=[...[...r.querySelectorAll('[data-sopt][aria-pressed="true"]')].map(x=>x.dataset.sopt),...others].join("・");return}
@@ -499,6 +501,7 @@ const css=document.createElement("style");css.textContent=`
 .o-mh{display:flex;gap:8px;align-items:center}.o-mname{font-weight:800;font-size:16px}.o-mh .mini{flex:none;min-height:40px}
 .o-bt{display:flex;flex-direction:column;gap:6px}
 .o-bl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.o-bby{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-2px 0 6px}.o-bby span{font-size:13px;color:var(--muted)}.o-bby button{font:inherit;font-size:14px;font-weight:700;min-height:34px;padding:2px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}.o-bby button[aria-pressed="true"]{background:var(--c-shi);border-color:var(--c-shi);color:#fff}
 .o-rl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:6px;align-items:center}
 .o-bl .mini,.o-rl .mini{min-height:42px;min-width:42px}
 .o-ck{flex-direction:row;align-items:center;gap:4px;color:var(--ink);font-size:14px}.o-ck input{width:22px;height:22px}
