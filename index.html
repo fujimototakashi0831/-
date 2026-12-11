@@ -235,6 +235,7 @@ details .njitem{margin-top:8px}
 <script src="config.js"></script>
 <script src="cloud.js"></script>
 <script src="push.js"></script>
+<script src="orders.js"></script>
 <script>
 // ---------- sample data (fictional) ----------
 const TYPES=["外注先","仕入先","得意先","その他"];
@@ -262,7 +263,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn):/.test(String(x&&x.id));
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -638,6 +639,7 @@ function render(){
   $("#homeSlot").innerHTML=cur.view!=="home"?`<button class="homebtn" id="homeBtn" aria-label="メイン画面に戻る">⌂ メイン</button>`:"";
   if($("#homeBtn"))$("#homeBtn").onclick=()=>{stack=[{view:"home"}];render();window.scrollTo(0,0)};
   const r=VIEWS[cur.view](cur.arg);
+  {const v=$("#view");v.onclick=null;v.oninput=null;v.onchange=null}
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
   document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
@@ -647,8 +649,9 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v43";
+const APP_VER="v44";
 const VIEWS={
+  ...ORD.views,
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
     const d=new Date(),h=d.getHours(),hello=h<10?"おはようございます":h<18?"こんにちは":"おつかれさまです";
@@ -669,6 +672,7 @@ const VIEWS={
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
         ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
         ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[1]).length;return tile("nai","🧰","内職作業進捗",o.length?`作業中 ${wk}件・随時引き取り ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
+        ${ORD.tiles(tile)}
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
@@ -1139,7 +1143,7 @@ const VIEWS={
     const [y,m]=cal.ym.split("-").map(Number);const first=new Date(y,m-1,1),days=new Date(y,m,0).getDate(),t=ymd(new Date());
     const cells=[];for(let i=0;i<first.getDay();i++)cells.push('<span></span>');
     for(let d=1;d<=days;d++){const k=`${y}-${pad2(m)}-${pad2(d)}`;const n=SCHED.filter(x=>x.date===k).length;const wd=new Date(y,m-1,d).getDay();
-      const hk=holKnown(cal.ym)?dayKind(k):"";cells.push(`<button type="button" data-day="${k}" class="${k===cal.sel?"sel ":""}${k===t?"today ":""}${wd===0?"sun ":wd===6?"sat ":""}${hk==="red"?"hred ":hk==="co"?"hco ":""}"><span>${d}</span>${n?`<i>${n>3?"●●●+":"●".repeat(n)}</i>`:"<i></i>"}</button>`)}
+      const hk=holKnown(cal.ym)?dayKind(k):"";cells.push(`<button type="button" data-day="${k}" class="${k===cal.sel?"sel ":""}${k===t?"today ":""}${wd===0?"sun ":wd===6?"sat ":""}${hk==="red"?"hred ":hk==="co"?"hco ":""}"><span>${d}</span>${n?`<i>${n>3?"●●●+":"●".repeat(n)}</i>`:"<i></i>"}${ORD.evOn(k).length?'<b class="o-cd"></b>':""}</button>`)}
     const dayList=schedOn(cal.sel);
     const upcoming=SCHED.filter(x=>x.date>t&&x.date!==cal.sel&&!x.done).sort(sSort).slice(0,15);
     return {title:"予定",html:`
@@ -1147,6 +1151,7 @@ const VIEWS={
         <div class="calg wd">${[...WD].map(w=>`<span>${w}</span>`).join("")}</div><div class="calg" id="calg">${cells.join("")}</div>
         ${cal.ym!==t.slice(0,7)?'<button class="link" id="thisM" style="align-self:center">今月に戻る</button>':""}</div>
       ${holKnown(cal.ym)?'<div class="row" style="justify-content:center;gap:12px"><span class="note"><span class="sw hred"></span>土日祝</span><span class="note"><span class="sw hco"></span>会社の休日</span><button class="link" data-go="work">会社カレンダー</button></div>':""}
+      <div class="row" style="justify-content:center"><span class="note"><span class="sw" style="background:var(--kraft);border-radius:50%"></span>案件の予定（納期・入荷・作業・発送）</span></div>
       <h2>${dLabel(cal.sel)}${cal.sel===t?"（今日）":""}の予定${(k=>k==="red"?"（休日）":k==="co"?"（会社の休日）":"")(holKnown(cal.sel.slice(0,7))?dayKind(cal.sel):"")}</h2>
       ${dayList.length?`<button class="btn" data-daycancel="${cal.sel}" style="color:var(--warn);border-color:var(--warn)">${dLabel(cal.sel)}の予約をすべて消す（${dayList.length}件）</button>`:""}
       ${dayList.length>1?'<span class="note">この日に回る順番です。「↑前へ」「↓後へ」で入れ替えられます。</span>':""}
@@ -1156,6 +1161,7 @@ const VIEWS={
         ${(()=>{const u=routeUrl(dayList.filter(x=>!x.done).map(stopOf));return u?`<a class="btn kraft" href="${u}" target="_blank" rel="noopener">この順番のルートを地図で開く</a>`:""})()}
         <button class="btn" data-daymsg="${cal.sel}">ドライバーへの伝言をコピー</button>
         ${cal.sel===t?`<button class="btn primary" data-dayroute="${t}">この順番で今日の周回にする</button>`:`<span class="note">当日になると「今日の周回」の画面から、この順番のまま周回を始められます。</span>`}</div>`:""}
+      ${ORD.calHtml(cal.sel)}
       ${upcoming.length?`<h2>これからの予定</h2>${upcoming.map(x=>schedRow(x,{date:true})).join("")}`:""}`,
       after(){
         const mv=n=>{const d=new Date(y,m-1+n,1);cal.ym=ymd(d).slice(0,7);render()};
@@ -1270,8 +1276,8 @@ const VIEWS={
 };
 // after the no-tap Google sign-in (or an app update) the page reloads: go back to the screen the person was on
 function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki-stack-v1")||"null");if(!Array.isArray(st)||!st.length||!["home","today"].includes(st[0].view))return;
-  while(st.length>1&&["edit","sedit","spot","naiedit","naifax"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
-const editing=()=>["edit","sedit","spot","naiedit","naifax"].includes((stack[stack.length-1]||{}).view);
+  while(st.length>1&&["edit","sedit","spot","naiedit","naifax","order"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
+const editing=()=>["edit","sedit","spot","naiedit","naifax","order"].includes((stack[stack.length-1]||{}).view);
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
 function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}}
 async function cloudReady(r){
@@ -1329,7 +1335,7 @@ async function checkVersion(manual){
   try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});const j=await r.json();
     if(!j.v||j.v===APP_VER){if(manual)toast(`最新の版（${APP_VER}）です`);return}
     const v=(stack[stack.length-1]||{}).view;const tries=+(sessionStorage.getItem("torihiki-upd-"+j.v)||0);
-    if(!manual&&(["edit","sedit","spot","naiedit","naifax"].includes(v)||tries>=2)){showUpd(j.v);return}
+    if(!manual&&(["edit","sedit","spot","naiedit","naifax","order"].includes(v)||tries>=2)){showUpd(j.v);return}
     sessionStorage.setItem("torihiki-upd-"+j.v,tries+1);await hardReload()}catch(e){if(manual)toast("確かめられませんでした（電波を確認してください）")}}
 async function hardReload(){toast("新しい版に更新しています…");
   try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}
@@ -1344,7 +1350,7 @@ if("serviceWorker" in navigator){
   // a new version took over: reload to show it, unless someone is in the middle of typing in a form
   const hadCtl=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadCtl||reloaded)return;const v=(stack[stack.length-1]||{}).view;
-    if(v==="edit"||v==="sedit"){toast("新しい版があります。保存後に開き直してください");return}reloaded=true;location.reload()});
+    if(v==="edit"||v==="sedit"||v==="order"){toast("新しい版があります。保存後に開き直してください");return}reloaded=true;location.reload()});
 }
 </script>
 </body>
