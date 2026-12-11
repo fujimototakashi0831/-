@@ -1,6 +1,6 @@
 // Offline cache: the app shell loads even with a weak signal. Bump VERSION on every release.
-const VERSION = "torihiki-v42";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "config.js", "cloud.js", "push.js", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png", "icons/icon-maskable-512.png"];
+const VERSION = "torihiki-v43";
+const SHELL = ["./", "index.html", "manifest.webmanifest", "config.js", "cloud.js", "push.js", "icons/logo-192.png", "icons/logo-512.png", "icons/logo-180.png", "icons/logo-maskable-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // Network first (so updates show up), fall back to cache when offline.
@@ -12,7 +12,7 @@ self.addEventListener("fetch", e => {
 // お知らせ: show the notification and put a number on the home-screen icon
 self.addEventListener("push", e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : "" }; }
-  const jobs = [self.registration.showNotification(d.title || "東洋ビジネス", { body: d.body || "新しいお知らせがあります", icon: "icons/icon-192.png", tag: d.tag || "torihiki", data: { url: "./" } })];
+  const jobs = [self.registration.showNotification(d.title || "東洋ビジネス", { body: d.body || "新しいお知らせがあります", icon: "icons/logo-192.png", tag: d.tag || "torihiki", data: { url: "./" } })];
   if (self.navigator && self.navigator.setAppBadge) jobs.push(self.navigator.setAppBadge(d.badge || 1).catch(() => {}));
   e.waitUntil(Promise.all(jobs));
 });
