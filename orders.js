@@ -20,7 +20,9 @@ const FLOW=["紙仕入れ","印刷外注","紐仕入れ","ケース仕入れ","�
 const PROC=["製袋加工","内職加工","引き上げ状況","梱包作業","発送"];          // 日付・枚数を分けて記録する作業
 const RECV=["紐仕入れ"];                                                     // 入荷を日付・数量・確認者で記録する（印刷外注は確認者ボタンだけ）
 const SUPOPTS={"紙仕入れ":["豊田紙販売","東洋紙商事","広島洋紙"]};             // 発注先が決まっている資材（ボタンで選ぶ）
-const STOCK=["紐仕入れ"];                                                    // 「自社在庫」を選べる資材
+const STOCK=["紐仕入れ"];
+const WORKERS=["中國","藤本","広実"],WORKER_ITEMS=["ラミネート加工","製袋加工"];        // 作業者の担当（ボタンで選ぶ・複数可）
+const workerCtl=m=>{const sel=String(m.worker||"").split("・");return `<label>作業者の担当</label><div class="seg o-wrap">${WORKERS.map(x=>`<button type="button" data-wopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input type="hidden" data-k="worker" value="${E(m.worker||"")}">`};                                                    // 「自社在庫」を選べる資材
 const RENAME={"内職作業":"内職加工","検品・梱包":"梱包作業"};
 const BST=["未発注","発注済み","入荷済み"],PST=["未着手","作業中","完了"],LST=["未加工","加工済み"];
 const MEMBERS=["T","N","H","O","F"];
@@ -93,8 +95,8 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
   const pl=r.map(m=>{const proc=isProc(m),dn=rowDone(m),now=m===c,s=m.status||(proc?"未着手":isLami(m)?"未加工":"未発注");let det="";
     if(proc){const t=target(m,o),d=doneSum(m);const pc=t?Math.min(100,Math.round(d/t*100)):(dn?100:0);const nx=(m.batches||[]).filter(b=>!b.done&&b.date).sort((a,b)=>a.date.localeCompare(b.date))[0];
       const pre={"梱包作業":"梱包済 ","引き上げ状況":"引き上げ済 ","発送":"発送済 "}[m.item]||"";
-      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier?`<div class="note">${E([m.spec,m.supplier].filter(Boolean).join(" / "))}</div>`:""}`}
-    else if(isLami(m)){const late=m.eta&&!dn&&m.eta<TODAY();det=`<div class="note">${E([m.spec,m.qty?"加工枚数 "+fmt(numOf(m.qty))+"枚":""].filter(Boolean).join(" / "))}</div>${m.eta?`<div class="note${late?" o-late":""}">加工予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
+      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}`}
+    else if(isLami(m)){const late=m.eta&&!dn&&m.eta<TODAY();det=`<div class="note">${E([m.spec,m.qty?"加工枚数 "+fmt(numOf(m.qty))+"枚":"",m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>${m.eta?`<div class="note${late?" o-late":""}">加工予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     else{const late=m.eta&&!dn&&m.eta<TODAY();const rv=m.recv||[];const rt=recvTarget(m,o),rs=recvSum(m),u=unitOf(m);
       det=`<div class="note">${E([m.spec,m.qty,m.supplier].filter(Boolean).join(" / "))}</div>${isRecv(m)&&rv.length?`<div class="o-pg"><i><b style="width:${rt?Math.min(100,Math.round(rs/rt*100)):100}%"></b></i><em>入荷 ${fmt(rs)}${rt?" / "+fmt(rt):""}${E(u)}</em></div>${rv.map(x=>`<div class="note">✓ ${md(x.date)} ${x.qty?fmt(numOf(x.qty))+E(u):""}${x.by?`（確認 ${E(x.by)}）`:"（確認者未入力）"}</div>`).join("")}`:""}${m.eta?`<div class="note${late?" o-late":""}">${isOut(m)?"納品":"入荷"}予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     const lab=m.stock?"自社在庫":isRecv(m)&&!dn&&recvSum(m)>0?"一部入荷":s;
@@ -148,13 +150,13 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
     const sel=String(m.supplier||"").split("・").map(x=>x.trim());
     body=big+`<div class="o-g2"><label>${ship?"発送する枚数":pick?"引き上げる枚数":"作業する枚数"}<input data-k="qty" inputmode="numeric" value="${E(m.qty)}" placeholder="${o.qty?fmt(numOf(o.qty))+"（注文枚数）":"枚数"}"></label>${pick?"<span></span>":`<label>${ship?"運送会社など":"作業先・担当"}<input data-k="supplier" value="${E(m.supplier)}"></label>`}</div>
       ${pick?`<label>引き上げ先（複数選べます）</label><div class="seg o-wrap">${PICK.map(x=>`<button type="button" data-sopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input data-k="supplier" value="${E(m.supplier)}" placeholder="上から選ぶか、ほかの引き上げ先を入力">`:""}
-      <label>内容</label>${specCtl(m)}
+      <label>内容</label>${specCtl(m)}${WORKER_ITEMS.includes(m.item)?workerCtl(m):""}
       <label>${ship?"発送の予定と実績（分納）":pick?"引き上げの予定と実績（分けて記録できます）":m.item==="梱包作業"?"梱包の途中経過（分けて記録できます）":"戻り・完了の記録（分けて記録できます）"}</label>
       <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}">${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button></div>`).join("")}</div>
       <div class="o-bsum">${t?`<b>${doneW} ${fmt(d)}</b> / ${fmt(t)}枚${t-d>0?`（残り ${fmt(t-d)}枚）`:""}${plan?` <span class="note${d+plan>t?" o-late":""}">これからの予定 ${fmt(plan)}枚${d+plan>t?`（注文枚数より ${fmt(d+plan-t)}枚多い）`:""}</span>`:""}`:`<b>${doneW} ${fmt(d)}枚</b>`}</div>
       <button type="button" class="btn" data-badd>＋ ${ship?"発送予定を追加":"記録を追加"}</button>`}
   else if(lami)body=`<div class="o-g2"><label>加工枚数<input data-k="qty" inputmode="numeric" value="${E(m.qty)}" placeholder="${o.qty?fmt(numOf(o.qty)):"枚数"}"></label><label>加工の種類${specCtl(m)}</label></div>
-    <div class="o-g2"><label>加工予定日${dateIn('data-k="eta"',m.eta,"加工予定日")}</label><span></span></div>`;
+    <div class="o-g2"><label>加工予定日${dateIn('data-k="eta"',m.eta,"加工予定日")}</label><span></span></div>${workerCtl(m)}`;
   else{const t=recvTarget(m,o),d=recvSum(m),u=unitOf(m);
     const fixed=SUPOPTS[m.item];const sv=String(m.supplier||"").trim();
     body=(fixed?`<label>発注先</label><div class="seg o-wrap">${fixed.concat(["その他"]).map(x=>`<button type="button" data-supopt="${E(x)}" aria-pressed="${x==="その他"?!!sv&&!fixed.includes(sv):sv===x}">${E(x)}</button>`).join("")}</div>
@@ -162,7 +164,7 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
       <div class="o-g2"><label>数量<input data-k="qty" value="${E(m.qty)}" placeholder="例：10750枚"></label><span></span></div>`
     :`<div class="o-g2"><label>数量<input data-k="qty" value="${E(m.qty)}" placeholder="例：10750枚"></label><label>${isOut(m)?"外注先":"発注先"}<input data-k="supplier" value="${E(m.supplier)}" list="oSup" placeholder="取引先から選べます"></label></div>`)+`
     <label>内容</label>${specCtl(m)}
-    <div class="o-g2"><label>${isOut(m)?"納品予定日":"入荷予定日"}${dateIn('data-k="eta"',m.eta,isOut(m)?"納品予定日":"入荷予定日")}</label>${STOCK.includes(m.item)?`<div class="o-stk"><span>在庫</span><button type="button" data-stock aria-pressed="${!!m.stock}">${m.stock?"✓ ":""}自社在庫</button></div>`:"<span></span>"}</div>
+    <div class="o-g2"><label>${isOut(m)?"納品予定日":"入荷予定日"}${dateIn('data-k="eta"',m.eta,isOut(m)?"納品予定日":"入荷予定日")}</label>${STOCK.includes(m.item)?`<div class="o-stk"><span>${m.stock?"在庫品を使う":"在庫品のときだけ"}</span><button type="button" data-stock aria-pressed="${!!m.stock}">${m.stock?"✓ 自社在庫":"自社在庫にする"}</button></div>`:"<span></span>"}</div>
     ${m.stock?'<span class="note">自社の在庫を使います（発注・入荷の記録はいりません）</span>':isRecv(m)?`<label>入荷の記録（届いたら入力）</label>
       <div class="o-bt">${(m.recv||[]).map((r,j)=>`<div class="o-rl" data-j="${j}">${dateIn('data-r="date"',r.date,m.item+"の入荷日")}<input data-r="qty" inputmode="numeric" value="${E(r.qty)}" placeholder="数量" aria-label="数量"><select data-r="by" aria-label="確認者"><option value="">確認者</option>${MEMBERS.map(x=>`<option ${r.by===x?"selected":""}>${x}</option>`).join("")}</select><button type="button" class="mini" data-rrm aria-label="この行を削除">×</button></div>`).join("")}</div>
       <div class="o-bsum"><b>入荷 ${fmt(d)}${E(u)}</b>${t?` / ${fmt(t)}${E(u)}${t-d>0?`（残り ${fmt(t-d)}${E(u)}）`:""}`:""}</div>
@@ -219,6 +221,7 @@ function vOrder(arg){
       view.onclick=e=>{
         const dt=e.target.closest("[data-odate]");if(dt){openPicker(dt);return}
         const r=e.target.closest(".o-mrow");if(!r)return;const i=+r.dataset.i;
+        const wb=e.target.closest("[data-wopt]");if(wb){wb.setAttribute("aria-pressed",wb.getAttribute("aria-pressed")!=="true");r.querySelector("[data-k=worker]").value=[...r.querySelectorAll('[data-wopt][aria-pressed="true"]')].map(x=>x.dataset.wopt).join("・");return}
         const sb=e.target.closest("[data-sopt]");if(sb){sb.setAttribute("aria-pressed",sb.getAttribute("aria-pressed")!=="true");const inp=r.querySelector("[data-k=supplier]");const others=inp.value.split("・").map(x=>x.trim()).filter(x=>x&&!PICK.includes(x));
           inp.value=[...[...r.querySelectorAll('[data-sopt][aria-pressed="true"]')].map(x=>x.dataset.sopt),...others].join("・");return}
         const so=e.target.closest("[data-supopt]");if(so){const inp=r.querySelector("[data-k=supplier]");const other=so.dataset.supopt==="その他";
@@ -378,7 +381,8 @@ function parseSlip(book){
    const kindA=Object.keys(s.cells).find(k=>col(k)==='A'&&rown(k)>4&&!/品名|枚数|本数|長さ|納品先|備考|数量/.test(nrm(s.cells[k])));
    const kind=kindA?nrm(s.cells[kindA]):'資材';const r=kindA?rown(kindA):0;
    const item=kind+'仕入れ';const spec=[v(s.cells['B'+r]),v(s.cells['F'+r])].filter(Boolean).join(' ');
-   const qty=[g.right('長さ'),g.right('本数')||g.right('枚数')||g.right('数量')].map(v).filter(Boolean).join(' × ');
+   const cnt=g.right('本数')?[g.right('本数'),'本']:g.right('枚数')?[g.right('枚数'),'枚']:[g.right('数量'),''];
+   const cq=v(cnt[0]);const qty=[v(g.right('長さ')),cq&&/^[\d,，０-９]+$/.test(cq)?cq+cnt[1]:cq].filter(Boolean).join(' × ');
    const ra=g.find('備考');let eta='';if(ra){const rr=rown(ra);for(const c of ['B','C','D']){eta=toDate(s.cells[c+rr],issued);if(eta)break}}
    const fx=SUPOPTS[item];const sup2=fx?(fx.find(x=>Object.values(s.cells).some(c=>String(c).includes(x))||sup.includes(x))||''):sup;
    if(spec||qty)o.materials.push({item,spec,qty,supplier:sup2,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
