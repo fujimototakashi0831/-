@@ -19,7 +19,9 @@ const q=s=>document.querySelector(s);
 const FLOW=["紙仕入れ","印刷外注","紐仕入れ","ケース仕入れ","底ボール仕入れ","ラミネート加工","製袋加工","内職加工","引き上げ状況","梱包作業","発送"];
 const PROC=["製袋加工","内職加工","引き上げ状況","梱包作業","発送"];          // 日付・枚数を分けて記録する作業
 const RECV=["紐仕入れ"];                                                     // 入荷を日付・数量・確認者で記録する（印刷外注は確認者ボタンだけ）
-const SUPOPTS={"紙仕入れ":["豊田紙販売","東洋紙商事","広島洋紙"]};             // 発注先が決まっている資材（ボタンで選ぶ）
+const PAPER=["豊田紙販売","東洋紙商事","広島洋紙"];
+const SUPOPTS={"紙仕入れ":PAPER,"底ボール仕入れ":PAPER};                     // 発注先が決まっている資材（ボタンで選ぶ）
+const SUPDEF={"底ボール仕入れ":"豊田紙販売"};                                // 発注先の初期値（底紙・口紙は豊田紙販売）             // 発注先が決まっている資材（ボタンで選ぶ）
 const STOCK=["紐仕入れ"];
 const WORKERS=["中國","藤本","広実"],WORKER_ITEMS=["ラミネート加工","製袋加工"];        // 作業者の担当（ボタンで選ぶ・複数可）
 const workerCtl=m=>{const sel=String(m.worker||"").split("・");return `<label>作業者の担当</label><div class="seg o-wrap">${WORKERS.map(x=>`<button type="button" data-wopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input type="hidden" data-k="worker" value="${E(m.worker||"")}">`};                                                    // 「自社在庫」を選べる資材
@@ -215,7 +217,7 @@ function vOrder(arg){
         const st=ms[i].status;el.querySelectorAll("[data-ms]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ms===st));el.classList.toggle("o-rd",["入荷済み","完了","加工済み"].includes(st))};
       redraw(o.materials);
       q("#fAdd").onclick=e=>{const b=e.target.closest("[data-oadd]");if(!b)return;const ms=readMats();const n=b.dataset.oadd==="その他"?"":b.dataset.oadd;
-        const m={item:n,status:PROC.includes(n)?"未着手":n==="ラミネート加工"?"未加工":"未発注"};if(n==="ラミネート加工")m.spec="グロスPP";if(PROC.includes(n))m.batches=[];ms.push(m);redraw(ms);
+        const m={item:n,status:PROC.includes(n)?"未着手":n==="ラミネート加工"?"未加工":"未発注"};if(SUPDEF[n])m.supplier=SUPDEF[n];if(n==="ラミネート加工")m.spec="グロスPP";if(PROC.includes(n))m.batches=[];ms.push(m);redraw(ms);
         if(!n)[...document.querySelectorAll("#fMats .o-mname")].find(x=>!x.value)?.focus()};
       const view=q("#view");
       view.onclick=e=>{
@@ -377,6 +379,13 @@ function parseSlip(book){
  o.materials=[];
  book.filter(s=>!slips.includes(s)&&s!==slip).forEach(s=>{const g=finder(s);const names=Object.values(s.cells).map(nrm);
   const sup=(s.name.split(/[（(]/)[1]||s.name).replace(/[）)]/g,'').trim();
+  // 底紙発注シート（豊田紙販売あての底紙のFAX）→ 底ボール仕入れ
+  if(Object.values(s.cells).some(x=>String(x).includes('底紙発注'))){const C=s.cells;
+   if(/なし|無/.test(v(C['J2'])))return;const fax=v(C['A5']),sheets=v(C['J15']);if(!fax&&!sheets)return;
+   const cut=[C['A3']&&C['B3']?v(C['A3'])+' '+v(C['B3']):'',C['A4']&&C['B4']?v(C['A4'])+' '+v(C['B4']):''].filter(Boolean).join(' / ');
+   const spec=[(v(C['G2'])||'底紙')+(C['J7']&&C['J8']?` ${v(C['J7'])}×${v(C['J8'])}mm`:''),cut?'（'+cut+'）':''].join('');
+   const sup=SUPOPTS['底ボール仕入れ'].find(x=>v(C['A1']).includes(x))||'豊田紙販売';
+   o.materials.push({item:'底ボール仕入れ',spec,qty:fax||sheets+'枚',supplier:sup,eta:toDate(v(C['A7']),issued),status:'未発注'});return}
   if(names.includes('品名')&&names.some(x=>x.includes('注文ＦＡＸ')||x.includes('注文FAX'))){
    const kindA=Object.keys(s.cells).find(k=>col(k)==='A'&&rown(k)>4&&!/品名|枚数|本数|長さ|納品先|備考|数量/.test(nrm(s.cells[k])));
    const kind=kindA?nrm(s.cells[kindA]):'資材';const r=kindA?rown(kindA):0;

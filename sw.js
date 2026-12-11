@@ -1,5 +1,5 @@
 // Offline cache: the app shell loads even with a weak signal. Bump VERSION on every release.
-const VERSION = "torihiki-v49";
+const VERSION = "torihiki-v50";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "config.js", "cloud.js", "push.js", "orders.js", "icons/logo-192.png", "icons/logo-512.png", "icons/logo-180.png", "icons/logo-maskable-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
