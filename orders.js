@@ -171,6 +171,7 @@ function vOrder(arg){
   const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
   return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",html:`
+    ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
     <div class="card">
       <div class="o-g2"><label>得意先<input id="fC" value="${E(o.customer)}"></label><label>注文枚数<input id="fQ" inputmode="numeric" value="${E(o.qty)}"></label></div>
       <label>物件名<input id="fN" value="${E(o.name)}"></label>
@@ -349,7 +350,7 @@ function parseSlip(book){
  const slip=slips.reduce((a,s)=>a&&slipDate(a)>=slipDate(s)?a:s,null)||book[0];const f=finder(slip);
  const issued=toDate(f.below('伝票発行日'));
  const v=x=>String(x??'').trim();
- const o={slipSheet:slips.length>1?slip.name:'',id:uid(),customer:v(f.below('得意先名')),name:v(f.below('製品名')),qty:v(f.below('注文枚数')),staff:v(f.below('自社担当者')||f.below('担当者'))};
+ const o={slipSheet:slips.length>1?slip.name:'',slipCount:slips.length,id:uid(),customer:v(f.below('得意先名')),name:v(f.below('製品名')),qty:v(f.below('注文枚数')),staff:v(f.below('自社担当者')||f.below('担当者'))};
  const comp=f.right('完納'),h1=f.right('頭１')||f.right('頭1');
  o.due=toDate(comp,issued);
  o.dest=after(f.starts('送り先'),'送り先')||'後報';o.shipper=after(f.starts('荷主'),'荷主')||'後報';
