@@ -636,7 +636,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v36";
+const APP_VER="v37";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -657,7 +657,7 @@ const VIEWS={
         ${tile("spot","📍","一覧にない場所","スポットへ行く")}
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
         ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
-        ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[2]).length;return tile("nai","🧰","内職の進捗",o.length?`作業中 ${wk}件・完了 ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
+        ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[2]).length;return tile("nai","🧰","内職作業進捗",o.length?`作業中 ${wk}件・完了 ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
@@ -988,7 +988,7 @@ const VIEWS={
         <div class="njmeta">${njIn(x)?`<span>持ち込み <b>${esc(njIn(x))}</b></span>`:""}${[x.due1,x.due2,x.due3].filter(Boolean).map((d,k)=>`<span>納期${k+1} <b>${esc(d)}</b></span>`).join("")}</div>
         ${x.note?`<div class="note">備考：${esc(x.note)}</div>`:""}
         <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[2]?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
-    return {title:"内職の進捗",html:`
+    return {title:"内職作業進捗",html:`
       <div class="note">広島刑務所・広島拘置所にお願いしている内職（手作業）の一覧です。状態はボタンで「持ち込み前 → 作業中 → 完了 → 引取・出荷済み」と進めます。</div>
       <div class="seg" id="njpl">${["すべて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:NJ_SHORT[k]}</button>`).join("")}</div>
       <div class="njsum">${NJ_ST.slice(0,3).map((s,k)=>`<div class="s${k}"><b>${cnt(s)}</b><span>${s}</span></div>`).join("")}</div>
