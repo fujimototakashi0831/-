@@ -91,6 +91,8 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .bar .in{max-width:448px;margin:0 auto;display:flex;gap:10px;align-items:center}
 .bar .btn{flex:1}
 .card.stop{flex-direction:row;gap:10px;align-items:flex-start}
+.tmrow{display:flex;gap:8px;align-items:flex-end}.tmrow select,.tmrow input{min-width:0}
+.chip.tm{background:var(--navy);color:#fff}
 [hidden]{display:none!important}
 .num{flex:0 0 28px;height:28px;border-radius:50%;background:var(--navy);color:var(--on-accent);font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;margin-top:2px}
 .kind{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:0 0 auto}
@@ -378,7 +380,7 @@ function startSentEdit(id){const x=MISC.find(y=>y.id===id);if(!x)return;if(BOOK)
 function endSentEdit(){ROUTE=SENT.keep;SENT=null;try{localStorage.removeItem(SEKEY)}catch(e){}saveRoute()}
 async function sendChange(){const x=MISC.find(y=>y.id===SENT.id);if(!x){endSentEdit();render();return}
   const btn=$("#sendChg");btn.disabled=true;btn.textContent="送っています…";
-  x.stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tmp)o.tmp=s.tmp;return o});x.driver=ROUTE.driver;x.start=ROUTE.start;x.text=message();
+  x.stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});x.driver=ROUTE.driver;x.start=ROUTE.start;x.text=message();
   x.rev=(x.rev||0)+1;x.changedAt=Date.now();endSentEdit();save();try{await Cloud.flushNow()}catch(e){}
   const note=await pushTo(x.to,{title:"周回が変更されました",body:`${Cloud.user}さんから：変更後 ${x.stops.length}か所`,tag:x.id});
   stack=[{view:"today"}];render();window.scrollTo(0,0);toast(`${x.toName}さんに変更を送りました。${note}`)}
@@ -392,7 +394,7 @@ async function pushOn(){try{const em=myEmail();if(!em)throw new Error("ログイ
   save();try{localStorage.setItem("torihiki-push-v1","1")}catch(e){}render();toast("お知らせを受け取れるようにしました")}catch(err){console.error(err);toast(err.message||"できませんでした")}}
 async function sendRoute(){const to=$("#to").value;const r=recips().find(x=>x.email===to);if(!r)return;
   const btn=$("#sendR");btn.disabled=true;btn.textContent="送っています…";
-  const stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tmp)o.tmp=s.tmp;return o});
+  const stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});
   if(!ROUTE.driver){ROUTE.driver=r.name;saveRoute()}
   const now=Date.now();
   MISC.filter(x=>String(x.id).startsWith("msg:")&&now-(x.at||0)>30*864e5).forEach(x=>{MISC=MISC.filter(y=>y!==x&&y.id!=="ack:"+x.id);markDeleted(x.id);markDeleted("ack:"+x.id)}); // clean up after 30 days
@@ -444,11 +446,11 @@ function schedRow(x,opt={}){
   const pl=sPlace(x);const loads=[x.out?"持っていく："+esc(x.out):"",x.back?"持って帰る："+esc(x.back):""].filter(Boolean).join("　");
   const inR=schedInRoute(x);
   return `<div class="sched${x.done?" fin":""}${opt.num?" numd":""}">${opt.num?`<span class="num">${opt.num}</span>`:""}<div class="grow" style="display:flex;flex-direction:column;gap:6px;min-width:0"><button class="open" data-go="sedit" data-arg="${x.id}">
-    <div class="row">${opt.date?`<strong>${dLabel(x.date)}</strong>`:""}${x.time?`<span class="chip t-その他">${esc(x.time)}</span>`:""}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(x)}</span>${pl.p?chip(pl.p.type):'<span class="chip t-その他">取引先外</span>'}${x.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">済み</span>':""}</div>
+    <div class="row">${opt.date?`<strong>${dLabel(x.date)}</strong>`:""}${x.time?`<span class="chip t-その他">${esc(x.time)}</span>`:""}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(x)}</span>${tmChip(x.tm)}${pl.p?chip(pl.p.type):'<span class="chip t-その他">取引先外</span>'}${x.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">済み</span>':""}</div>
     <div class="name">${esc(pl.name)}</div>${loads?`<div class="sub">${loads}</div>`:""}${askMissing(pl.p,x.out).length?`<div class="asknote">📌 頼まれもの：${askMissing(pl.p,x.out).map(a=>esc(a.text)).join("、")}</div>`:""}${x.who||x.note?`<div class="sub">${x.who?"担当："+esc(x.who)+"　":""}${esc(x.note||"")}</div>`:""}</button>
     ${`<div class="tools">${opt.move?`<button class="mini" data-smv="${x.id}" data-d="-1" ${opt.first?"disabled":""}>↑ 前へ</button><button class="mini" data-smv="${x.id}" data-d="1" ${opt.last?"disabled":""}>↓ 後へ</button>`:""}${opt.actions?`<button class="mini" data-sroute="${x.id}">${inR?"周回に入っています ✓":"＋ 今日の周回に入れる"}</button><button class="mini" data-sdone="${x.id}">${x.done?"未完了に戻す":"済みにする"}</button>`:""}${(()=>{const sp=pl.p||{tmp:true,name:pl.name,address:pl.address,mapLink:pl.mapLink};return sp.address||sp.mapLink?`<button class="mini" data-map="${esc(placeUrl(sp))}">地図</button>`:""})()}<button class="mini" data-sdel="${x.id}" style="color:var(--warn)">この予約を消す</button></div>`}</div></div>`;
 }
-const stopOf=x=>{const pl=sPlace(x);return pl.p?withAsks({pid:pl.p.id,out:x.out||"",back:x.back||""}):{pid:"x:"+x.id,tmp:{name:pl.name,address:pl.address,tel:pl.tel,note:pl.note,mapLink:pl.mapLink},out:x.out||"",back:x.back||""}};
+const stopOf=x=>{const pl=sPlace(x);const st=pl.p?withAsks({pid:pl.p.id,out:x.out||"",back:x.back||""}):{pid:"x:"+x.id,tmp:{name:pl.name,address:pl.address,tel:pl.tel,note:pl.note,mapLink:pl.mapLink},out:x.out||"",back:x.back||""};if(x.tm)st.tm=x.tm;return st};
 // 頼まれもの: things a company asked us to bring next time (p.asks=[{id,text,at,by}])
 const asksOf=p=>(p&&!p.tmp&&Array.isArray(p.asks))?p.asks:[];
 const askMissing=(p,out)=>asksOf(p).filter(a=>!(out||"").includes(a.text));
@@ -464,7 +466,7 @@ function askBox(p,opt={}){const list=asksOf(p);if(!list.length&&!opt.form)return
 const schedInRoute=x=>{const k=stopOf(x).pid;return ROUTE.stops.some(s=>s.pid===k)};
 function schedToRoute(x){const n=stopOf(x);
   let st=ROUTE.stops.find(s=>s.pid===n.pid);
-  if(!st){st=n;ROUTE.stops.push(st);toast(`${ROUTE.stops.length}か所目に追加しました`)}else{toast("周回に入っています");if(x.out&&!st.out)st.out=x.out;if(x.back&&!st.back)st.back=x.back}
+  if(!st){st=n;ROUTE.stops.push(st);toast(`${ROUTE.stops.length}か所目に追加しました`)}else{toast("周回に入っています");if(x.out&&!st.out)st.out=x.out;if(x.back&&!st.back)st.back=x.back;if(x.tm&&!st.tm)st.tm=x.tm}
   saveRoute()}
 // その日の予定を順番どおりに周回にする
 function dayToRoute(t){const items=schedOn(t).filter(x=>!x.done);if(!items.length)return;
@@ -482,7 +484,7 @@ function reserve(){
   // replace what was booked for that day before (if the day was opened again to change it)
   BOOK.ids.forEach(id=>{SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id)});
   const same=SCHED.filter(y=>y.date===t);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
-  stops.forEach((st,i)=>{const it={date:t,time:ROUTE.start||"",pid:st.tmp?"":st.pid,pname:st.tmp?st.tmp.name:"",paddr:st.tmp?st.tmp.address:"",ptel:st.tmp?st.tmp.tel||"":"",pnote:st.tmp?st.tmp.note||"":"",pmap:st.tmp?st.tmp.mapLink||"":"",out:st.out||"",back:st.back||"",who:ROUTE.driver||"",note:"",
+  stops.forEach((st,i)=>{const it={date:t,time:ROUTE.start||"",pid:st.tmp?"":st.pid,pname:st.tmp?st.tmp.name:"",paddr:st.tmp?st.tmp.address:"",ptel:st.tmp?st.tmp.tel||"":"",pnote:st.tmp?st.tmp.note||"":"",pmap:st.tmp?st.tmp.mapLink||"":"",out:st.out||"",back:st.back||"",tm:st.tm||"",who:ROUTE.driver||"",note:"",
     id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+t+" "+sPlace(it).name;SCHED.push(it)});
   save();endBooking();cal.sel=t;cal.ym=t.slice(0,7);stack=[{view:"today"},{view:"cal"}];render();window.scrollTo(0,0);toast(`${dLabel(t)}に${stops.length}か所を予約しました`)}
 function moveSched(t,id,d){const items=schedOn(t);items.forEach((x,i)=>{if(x.ord!==i){x.ord=i}});const i=items.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=items.length)return;
@@ -534,6 +536,14 @@ if(!ROUTE||!Array.isArray(ROUTE.stops)) ROUTE=JSON.parse(JSON.stringify(SAMPLE_R
 // older saved stops had kind+what: move them into 持っていく/持って帰る
 ROUTE.stops.forEach(s=>{if(s.out===undefined&&s.back===undefined){s.out=s.kind==="配達"?(s.what||""):"";s.back=s.kind==="配達"?"":(s.what||"")}delete s.kind;delete s.what});
 const stopLabel=s=>s.out&&s.back?"配達・引取":s.out?"配達":s.back?"引取":"立ち寄り";
+// 行き先ごとの時間: s.tm = "" | "成り行き" | "10:00着" | "10:00までに"
+const tmParse=v=>{const m=/^(\d{1,2}:\d{2})?(着|までに)$/.exec(v||"");return m?{k:m[2],t:m[1]||""}:{k:v==="成り行き"?"成り行き":"",t:""}};
+const tmLabel=v=>{const p=tmParse(v);return p.k==="成り行き"?"成り行き":p.t?p.t+p.k:""};
+const tmChip=v=>tmLabel(v)?`<span class="chip tm">⏰ ${esc(tmLabel(v))}</span>`:"";
+function tmHtml(v,key){const p=tmParse(v),timed=p.k==="着"||p.k==="までに";
+  return `<div class="tmrow" data-tm="${key}"><label class="grow">時間<select>${[["","指定なし"],["成り行き","成り行き"],["着","○時に着く"],["までに","○時までに"]].map(([k,l])=>`<option value="${k}" ${p.k===k?"selected":""}>${l}</option>`).join("")}</select></label><label ${timed?"":"hidden"}>時刻<input type="time" value="${esc(p.t)}"></label></div>`}
+function wireTm(root,set){root.querySelectorAll("[data-tm]").forEach(w=>{const sel=w.querySelector("select"),tl=w.querySelectorAll("label")[1],ti=w.querySelector("input");
+  const f=()=>{const k=sel.value,timed=k==="着"||k==="までに";tl.hidden=!timed;set(w.dataset.tm,timed?(ti.value||"")+k:k)};sel.onchange=f;ti.oninput=f;ti.onchange=f})}
 // 予約モード: the same 周回 screens build a round for another day; today's round waits in BOOK.keep
 const BKEY="torihiki-book-v1";
 let BOOK=null;try{const b=JSON.parse(localStorage.getItem(BKEY)||"null");if(b&&b.date&&b.route){BOOK={date:b.date,ids:b.ids||[],keep:ROUTE};ROUTE=b.route}}catch(e){}
@@ -561,6 +571,7 @@ function message(){
   const head=`${ROUTE.driver?ROUTE.driver+"さん、":""}${ROUTE.start?ROUTE.start+"出発で、":""}次の${stops.length}か所を順番に回ってください。`;
   const body=stops.map((s,i)=>{const p=SP(s);return [
     `【${i+1}】${stopLabel(s)}：${p.name}`,
+    tmLabel(s.tm)?`　時間：${tmLabel(s.tm)}`:"",
     s.out?`　持っていく：${s.out}`:"",
     s.back?`　持って帰る：${s.back}`:"",
     p.address?`　住所：${p.address}`:"",
@@ -579,7 +590,7 @@ function report(){
   const lines=stops.map((s,i)=>{const p=SP(s);const it=[];
     if(s.out) it.push(`持っていく ${s.out}${s.outOk?" ✓":"（未確認）"}`);
     if(s.back) it.push(`持って帰る ${s.back}${s.backOk?" ✓":"（未確認）"}`);
-    return `【${i+1}】${p.name}　${s.doneAt?hhmm(s.doneAt)+"完了":"未完了"}${it.length?"\n　"+it.join("\n　"):""}`});
+    return `【${i+1}】${p.name}${tmLabel(s.tm)?"（"+tmLabel(s.tm)+"）":""}　${s.doneAt?hhmm(s.doneAt)+"完了":"未完了"}${it.length?"\n　"+it.join("\n　"):""}`});
   return `${ROUTE.driver?ROUTE.driver+"です。":""}周回が終わりました。\n\n${lines.join("\n")}`;
 }
 
@@ -636,7 +647,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v38";
+const APP_VER="v39";
 const VIEWS={
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -690,10 +701,10 @@ const VIEWS={
     const summary=s=>[s.out?"持っていく："+esc(s.out):"",s.back?"持って帰る："+esc(s.back):""].filter(Boolean).join("　")||"積み荷なし";
     const cards=stops.map((s,i)=>{const p=SP(s);
       if(s.done) return `<div class="mini-row fin"><span class="num fin">✓</span><div class="grow"><strong>${esc(p.name)}</strong><div class="sub">${hhmm(s.doneAt)} 完了　${summary(s)}</div></div><button class="mini" data-undo="${i}">戻す</button></div>`;
-      if(i!==next) return `<div class="mini-row"><span class="num">${i+1}</span><div class="grow"><strong>${esc(p.name)}</strong><div class="sub">${summary(s)}</div></div></div>`;
+      if(i!==next) return `<div class="mini-row"><span class="num">${i+1}</span><div class="grow"><strong>${esc(p.name)}</strong>${tmLabel(s.tm)?` ${tmChip(s.tm)}`:""}<div class="sub">${summary(s)}</div></div></div>`;
       const ct=contact(p), tel=ct.tel||p.tel;
       return `<div class="card now"><span class="eyebrow">次の行き先（${i+1}か所目）</span>
-        <div class="row">${chip(p.type)}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(s)}</span></div>
+        <div class="row">${chip(p.type)}<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">${stopLabel(s)}</span>${tmChip(s.tm)}</div>
         <div class="huge">${esc(p.name)}</div>${p.address||p.mapLink||(p.tmp&&p.name)?`${p.address?`<div class="addr">${esc(p.address)}</div>`:""}
         <a class="btn kraft xl" href="${goUrl(p)}" target="_blank" rel="noopener">ナビ開始</a><a class="btn" href="${placeUrl(p)}" target="_blank" rel="noopener">地図で場所を見る</a>`:`<div class="note">住所が未登録のためナビを出せません。${p.tmp?"":`<button class="link" data-go="edit" data-arg="${p.id}">住所を入れる</button>`}</div>`}
         <div class="facts">${line("場所",p.place)}${line("受付",p.hours)}${line("車両",p.truck)}${line("メモ",p.note)}</div>
@@ -796,11 +807,12 @@ const VIEWS={
     if(!stops.length) return {title:T,html:`${bookDate}<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
     return {title:T,html:`${bookDate}
       <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div></div>
-      <h2>回る順番（${stops.length}か所）</h2><span class="note">各行き先の「↑上へ」「↓下へ」で順番を入れ替え、「削除」で外せます。積み荷は欄に打つとそのまま保存されます。</span>
+      <h2>回る順番（${stops.length}か所）</h2><span class="note">各行き先の「↑上へ」「↓下へ」で順番を入れ替え、「削除」で外せます。積み荷・時間は入れるとそのまま保存されます（時間は「成り行き」や「10時着」「10時までに」を選べます）。</span>
       ${stops.map((s,i)=>{const p=SP(s);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
         <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong>${s.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">完了</span>':""}</div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
         <label>持っていく<input data-f="out" data-i="${i}" value="${esc(s.out)}" placeholder="例：校正紙、空パレット2枚"></label>
         <label>持って帰る<input data-f="back" data-i="${i}" value="${esc(s.back)}" placeholder="例：コート紙 5連"></label>
+        ${tmHtml(s.tm,i)}
         <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 上へ</button><button type="button" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 下へ</button>${p.tmp?`<button type="button" data-map="${esc(placeUrl(p))}">地図</button>`:`<button type="button" data-go="edit" data-arg="${p.id}">編集</button>`}<button type="button" class="del" data-rm="${i}">削除</button></div>
       </div></div>`}).join("")}
       <button class="btn" id="more">＋ 行き先を足す</button>
@@ -824,6 +836,7 @@ const VIEWS={
         $("#r-driver").oninput=e=>{ROUTE.driver=e.target.value.trim();saveRoute();upd()};
         $("#r-start").oninput=e=>{ROUTE.start=e.target.value.trim();saveRoute();upd()};
         document.querySelectorAll("[data-f]").forEach(el=>el.oninput=()=>{ROUTE.stops[+el.dataset.i][el.dataset.f]=el.value.trim();saveRoute();upd()});
+        wireTm($("#view"),(i,v)=>{ROUTE.stops[+i].tm=v;saveRoute();upd()});
         $("#view").onclick=e=>{
           const m=e.target.closest("[data-mv]"); if(m){const i=+m.dataset.mv,j=i+(+m.dataset.d);[ROUTE.stops[i],ROUTE.stops[j]]=[ROUTE.stops[j],ROUTE.stops[i]];saveRoute();render();return}
           const r=e.target.closest("[data-rm]"); if(r){if(!r.dataset.ok){r.dataset.ok="1";r.textContent="もう一度押すと削除";return}const nm=(SP(ROUTE.stops[+r.dataset.rm])||{}).name||"";ROUTE.stops.splice(+r.dataset.rm,1);saveRoute();render();toast(`${nm}を削除しました`);return}
@@ -1160,10 +1173,10 @@ const VIEWS={
     const fi=(k,lab,ph="")=>`<label>${lab}<input id="s-${k}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
     return {title:editing?"予定を直す":"予定を入れる",html:`
       <form class="card" id="sf">
-        <div class="row">${`<label class="grow">日付<input id="s-date" type="date" value="${esc(x.date)}"></label>`}${fi("time","時間（任意）","例：午前、13時")}</div>
+        <div class="row">${`<label class="grow">日付<input id="s-date" type="date" value="${esc(x.date)}"></label>`}${fi("time","出発（任意）","例：午前、8時")}</div>
         <strong>行き先</strong>
         <div id="pickBox"></div>
-        <div id="loadBox" style="display:flex;flex-direction:column;gap:8px">${fi("out","持っていく（降ろす）","例：校正紙、空パレット2枚")}${fi("back","持って帰る（積む）","例：コート紙 5連")}</div>
+        <div id="loadBox" style="display:flex;flex-direction:column;gap:8px">${fi("out","持っていく（降ろす）","例：校正紙、空パレット2枚")}${fi("back","持って帰る（積む）","例：コート紙 5連")}${tmHtml(x.tm,"one")}</div>
         <div class="row">${fi("who","誰が行く（任意）","例：小林")}</div>
         ${fi("note","メモ（任意）","例：先方の田中さんに声をかける")}
         <button class="btn primary" type="submit">保存</button>
@@ -1178,11 +1191,12 @@ const VIEWS={
             $("#s-pname").oninput=e=>{x.pname=e.target.value;mup()};$("#s-paddr").oninput=e=>{x.paddr=e.target.value;mup()};$("#toP").onclick=()=>{mode="p";draw()};return}
           if(!editing){
             box.innerHTML=`${picks.map((k,i)=>{const p=P(k.pid);return `<div class="picked multi"><div class="row" style="align-items:center"><span class="num">${i+1}</span>${chip(p.type)}<strong class="grow">${esc(p.name)}</strong><button class="mini" type="button" data-unpick="${i}">外す</button></div>
-              <label>持っていく<input data-pf="out" data-pi="${i}" value="${esc(k.out)}" placeholder="例：校正紙"></label><label>持って帰る<input data-pf="back" data-pi="${i}" value="${esc(k.back)}" placeholder="例：コート紙 5連"></label></div>`}).join("")}
+              <label>持っていく<input data-pf="out" data-pi="${i}" value="${esc(k.out)}" placeholder="例：校正紙"></label><label>持って帰る<input data-pf="back" data-pi="${i}" value="${esc(k.back)}" placeholder="例：コート紙 5連"></label>${tmHtml(k.tm,i)}</div>`}).join("")}
               <input id="s-q" type="search" placeholder="${picks.length?"さらに行き先を足す（会社名で検索）":"取引先を検索（会社名・よみ・住所）"}" autocomplete="off"><div class="list" id="s-res"></div>
               ${picks.length?`<span class="note">${picks.length}か所選んでいます。上から順に回る順番になります。</span>`:""}
               <button class="link" type="button" id="toNew" style="align-self:flex-start">取引先にない場所を入れる</button>`;
             box.querySelectorAll("[data-pf]").forEach(el=>el.oninput=()=>picks[+el.dataset.pi][el.dataset.pf]=el.value);
+            wireTm(box,(i,v)=>picks[+i].tm=v);
             box.querySelectorAll("[data-unpick]").forEach(el=>el.onclick=()=>{picks.splice(+el.dataset.unpick,1);draw()});
             const q=$("#s-q"),res=$("#s-res");
             const upd=()=>{const v=normQ(q.value);if(!v){res.innerHTML="";return}
@@ -1203,6 +1217,7 @@ const VIEWS={
           $("#toNew").onclick=()=>{mode="new";x.pid="";draw()};
         };
         draw();
+        wireTm($("#loadBox"),(k,v)=>x.tm=v);
         $("#sf").onsubmit=e=>{e.preventDefault();
           ["date","time","out","back","who","note"].forEach(k=>x[k]=$("#s-"+k).value.trim());
           if(!x.date){toast("日付を入れてください");return}
@@ -1210,7 +1225,7 @@ const VIEWS={
           else if(!editing){
             if(!picks.length){toast("行き先を選んでください");return}
             const same=SCHED.filter(y=>y.date===x.date);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
-            picks.forEach((k,i)=>{const it={date:x.date,time:x.time,pid:k.pid,pname:"",paddr:"",out:(k.out||"").trim(),back:(k.back||"").trim(),who:x.who,note:x.note,
+            picks.forEach((k,i)=>{const it={date:x.date,time:x.time,pid:k.pid,pname:"",paddr:"",out:(k.out||"").trim(),back:(k.back||"").trim(),tm:k.tm||"",who:x.who,note:x.note,
               id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+it.date+" "+sPlace(it).name;SCHED.push(it)});
             cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast(`${picks.length}か所の予定を保存しました`);return}
           else{x.pname="";x.paddr="";if(!x.pid){toast("行き先を選んでください");return}}
