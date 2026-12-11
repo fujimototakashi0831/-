@@ -19,6 +19,7 @@ const q=s=>document.querySelector(s);
 const FLOW=["紙仕入れ","印刷外注","紐仕入れ","ケース仕入れ","底ボール仕入れ","ラミネート加工","製袋加工","内職加工","引き上げ状況","梱包作業","発送"];
 const PROC=["製袋加工","内職加工","引き上げ状況","梱包作業","発送"];          // 日付・枚数を分けて記録する作業
 const RECV=["紐仕入れ"];                                                     // 入荷を日付・数量・確認者で記録する（印刷外注は確認者ボタンだけ）
+const SUPOPTS={"紙仕入れ":["豊田紙販売","東洋紙商事","広島洋紙"]};             // 発注先が決まっている資材（ボタンで選ぶ）
 const STOCK=["紐仕入れ"];                                                    // 「自社在庫」を選べる資材
 const RENAME={"内職作業":"内職加工","検品・梱包":"梱包作業"};
 const BST=["未発注","発注済み","入荷済み"],PST=["未着手","作業中","完了"],LST=["未加工","加工済み"];
@@ -155,7 +156,11 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
   else if(lami)body=`<div class="o-g2"><label>加工枚数<input data-k="qty" inputmode="numeric" value="${E(m.qty)}" placeholder="${o.qty?fmt(numOf(o.qty)):"枚数"}"></label><label>加工の種類${specCtl(m)}</label></div>
     <div class="o-g2"><label>加工予定日${dateIn('data-k="eta"',m.eta,"加工予定日")}</label><span></span></div>`;
   else{const t=recvTarget(m,o),d=recvSum(m),u=unitOf(m);
-    body=`<div class="o-g2"><label>数量<input data-k="qty" value="${E(m.qty)}" placeholder="例：10750枚"></label><label>${isOut(m)?"外注先":"発注先"}<input data-k="supplier" value="${E(m.supplier)}" list="oSup" placeholder="取引先から選べます"></label></div>
+    const fixed=SUPOPTS[m.item];const sv=String(m.supplier||"").trim();
+    body=(fixed?`<label>発注先</label><div class="seg o-wrap">${fixed.concat(["その他"]).map(x=>`<button type="button" data-supopt="${E(x)}" aria-pressed="${x==="その他"?!!sv&&!fixed.includes(sv):sv===x}">${E(x)}</button>`).join("")}</div>
+      <input data-k="supplier" value="${E(sv)}" list="oSup" placeholder="その他のときは発注先を入力" aria-label="発注先"${!sv||fixed.includes(sv)?" hidden":""}>
+      <div class="o-g2"><label>数量<input data-k="qty" value="${E(m.qty)}" placeholder="例：10750枚"></label><span></span></div>`
+    :`<div class="o-g2"><label>数量<input data-k="qty" value="${E(m.qty)}" placeholder="例：10750枚"></label><label>${isOut(m)?"外注先":"発注先"}<input data-k="supplier" value="${E(m.supplier)}" list="oSup" placeholder="取引先から選べます"></label></div>`)+`
     <label>内容</label>${specCtl(m)}
     <div class="o-g2"><label>${isOut(m)?"納品予定日":"入荷予定日"}${dateIn('data-k="eta"',m.eta,isOut(m)?"納品予定日":"入荷予定日")}</label>${STOCK.includes(m.item)?`<div class="o-stk"><span>在庫</span><button type="button" data-stock aria-pressed="${!!m.stock}">${m.stock?"✓ ":""}自社在庫</button></div>`:"<span></span>"}</div>
     ${m.stock?'<span class="note">自社の在庫を使います（発注・入荷の記録はいりません）</span>':isRecv(m)?`<label>入荷の記録（届いたら入力）</label>
@@ -216,6 +221,8 @@ function vOrder(arg){
         const r=e.target.closest(".o-mrow");if(!r)return;const i=+r.dataset.i;
         const sb=e.target.closest("[data-sopt]");if(sb){sb.setAttribute("aria-pressed",sb.getAttribute("aria-pressed")!=="true");const inp=r.querySelector("[data-k=supplier]");const others=inp.value.split("・").map(x=>x.trim()).filter(x=>x&&!PICK.includes(x));
           inp.value=[...[...r.querySelectorAll('[data-sopt][aria-pressed="true"]')].map(x=>x.dataset.sopt),...others].join("・");return}
+        const so=e.target.closest("[data-supopt]");if(so){const inp=r.querySelector("[data-k=supplier]");const other=so.dataset.supopt==="その他";
+          r.querySelectorAll("[data-supopt]").forEach(x=>x.setAttribute("aria-pressed",x===so));inp.hidden=!other;inp.value=other?(SUPOPTS[r.querySelector("[data-k=item]").value]||[]).includes(inp.value)?"":inp.value:so.dataset.supopt;if(other)inp.focus();return}
         const ob=e.target.closest("[data-opt]");if(ob){const on=ob.getAttribute("aria-pressed")!=="true";r.querySelector("[data-k=spec]").value=on?ob.dataset.opt:"";r.querySelectorAll("[data-opt]").forEach(x=>x.setAttribute("aria-pressed",on&&x===ob));return}
         const ib=e.target.closest("[data-by]");if(ib){const on=ib.getAttribute("aria-pressed")!=="true";r.querySelectorAll("[data-by]").forEach(x=>x.setAttribute("aria-pressed",on&&x===ib));
           if(on){r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms==="入荷済み"));r.classList.add("o-rd")}return}
@@ -373,7 +380,8 @@ function parseSlip(book){
    const item=kind+'仕入れ';const spec=[v(s.cells['B'+r]),v(s.cells['F'+r])].filter(Boolean).join(' ');
    const qty=[g.right('長さ'),g.right('本数')||g.right('枚数')||g.right('数量')].map(v).filter(Boolean).join(' × ');
    const ra=g.find('備考');let eta='';if(ra){const rr=rown(ra);for(const c of ['B','C','D']){eta=toDate(s.cells[c+rr],issued);if(eta)break}}
-   if(spec||qty)o.materials.push({item,spec,qty,supplier:sup,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
+   const fx=SUPOPTS[item];const sup2=fx?(fx.find(x=>Object.values(s.cells).some(c=>String(c).includes(x))||sup.includes(x))||''):sup;
+   if(spec||qty)o.materials.push({item,spec,qty,supplier:sup2,eta,status:'未発注'})}  // 何も書いていないひな形のシートは入れない
   else if(names.includes('納期')&&names.includes('品名')){
    o.materials.push({item:'印刷外注',spec:v(g.right('品名')||''),qty:v(g.right('数量')?[g.right('数量'),g.right('実数')].filter(x=>x&&x!=='実数').join(' '):''),supplier:s.name,eta:toDate(g.right('納期'),issued),status:'未発注'})}
  });
