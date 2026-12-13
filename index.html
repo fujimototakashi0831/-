@@ -642,14 +642,14 @@ function render(){
   {const v=$("#view");v.onclick=null;v.oninput=null;v.onchange=null}
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
-  document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
+  document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
   $("#barBtn").textContent=SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`周回 ${n}か所 → 順番と積み荷を決める`;
   if(SENT&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回を変更しています</span></div>`);
   if(BOOK&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${dLabel(BOOK.date)}の周回を予約しています</span><button class="mini" data-bookcancel="1">やめる</button></div>`);
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v57";
+const APP_VER="v58";
 const VIEWS={
   ...ORD.views,
   home(){

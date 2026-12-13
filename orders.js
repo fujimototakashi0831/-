@@ -180,7 +180,7 @@ function vOrder(arg){
   const imported=arg==="imp";const isNew=!src||imported;
   const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
-  return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",html:`
+  return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",side:!!o.slipGrid,html:`<div class="o-split"><div class="o-main">
     ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':""}
     ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
     <div class="card">
@@ -198,10 +198,13 @@ function vOrder(arg){
     ${!isNew&&o.updatedBy?`<span class="note">最後に保存：${E(o.updatedBy)}さん ${o.updated?new Date(o.updated).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):""}</span>`:""}
     <datalist id="oSup">${supNames().map(n=>`<option value="${E(n)}">`).join("")}</datalist>
     <datalist id="oNames">${FLOW.map(n=>`<option value="${n}">`).join("")}</datalist>
-    <div class="o-foot"><button class="btn primary" id="fSave">保存</button>${isNew?"":'<button class="btn" id="fDel" style="color:var(--warn);border-color:var(--warn)">削除</button>'}</div>`,
+    <div class="o-foot"><button class="btn primary" id="fSave">保存</button>${isNew?"":'<button class="btn" id="fDel" style="color:var(--warn);border-color:var(--warn)">削除</button>'}</div></div>
+    ${o.slipGrid?`<aside class="o-side" aria-label="作業伝票"><div class="o-sh"><b>作業伝票「${E(o.slipGrid.name)}」</b><span><button type="button" class="btn" id="fSlipPrint">印刷・PDF</button></span></div><div class="o-sw" id="fSideW">${slipTable(o.slipGrid)}</div></aside>`:""}</div>`,
     after(){
       const cur=()=>({qty:q("#fQ").value});
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);
+      if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
+      if(q("#fSideW"))fitSide();
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const readMats=()=>[...document.querySelectorAll("#fMats .o-mrow")].map(r=>{const m={};r.querySelectorAll("[data-k]").forEach(i=>m[i.dataset.k]=i.value.trim());
         m.status=pressed(r,"data-ms")?.dataset.ms;
@@ -284,6 +287,10 @@ function printSlip(g){let f=document.getElementById("oSlipPrint");if(f)f.remove(
   // 1枚に収まるように縮める（A4縦の印刷できる幅 約730px・高さ 約1050px）
   const t=w.document.querySelector("table");if(t){const z=Math.min(1,730/t.offsetWidth,1050/t.offsetHeight);t.style.zoom=z}w.document.close();
   setTimeout(()=>{w.focus();w.print()},300)}
+// PC（横幅が広い画面）では案件画面の右に作業伝票を並べて出す。表は右の枠の幅に合わせて縮める
+function fitSide(){const w=document.getElementById("fSideW");if(!w)return;const t=w.querySelector("table");if(!t)return;t.style.zoom="";
+  if(!w.clientWidth)return;const z=Math.min(1,(w.clientWidth-16)/t.offsetWidth);t.style.zoom=z<1?z:""}
+window.addEventListener("resize",()=>{clearTimeout(fitSide._t);fitSide._t=setTimeout(fitSide,150)});
 function showSlip(g){if(!g)return;let d=document.getElementById("oSlip");if(!d){d=document.createElement("dialog");d.id="oSlip";d.className="o-slip";document.body.appendChild(d);
     d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close();if(e.target.closest("[data-sprint]"))printSlip(d._g)})}
   d._g=g;
@@ -496,6 +503,10 @@ const css=document.createElement("style");css.textContent=`
 .o-st2{border-collapse:collapse;table-layout:fixed;max-width:none;font-size:12px;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.25}
 @media (max-width:700px){.o-st2{width:100%!important;font-size:2.1vw}}
 .o-sh b{font-size:15px}.o-sh span{white-space:nowrap}.o-st2{margin:0 auto}
+.o-split,.o-main{display:flex;flex-direction:column;gap:14px}.o-side{display:none}
+@media (min-width:1000px){.app.slipside{max-width:1600px}.app.slipside .o-split{display:grid;grid-template-columns:480px minmax(0,1fr);gap:20px;align-items:start}
+  .app.slipside #fSlip{display:none}.app.slipside .o-side{display:block;position:sticky;top:64px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+  .app.slipside .o-side .o-sw{max-height:calc(100vh - 140px)}}
 .o-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .o-mrow{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}.o-mrow.o-rd{opacity:.75}
 .o-mh{display:flex;gap:8px;align-items:center}.o-mname{font-weight:800;font-size:16px}.o-mh .mini{flex:none;min-height:40px}
@@ -521,5 +532,5 @@ const css=document.createElement("style");css.textContent=`
 .o-pick .calg button.out span{opacity:.35}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,mats:vMats},tiles,evOn,calHtml,isOrd,shipNew,shipHtml};
+return {views:{orders:vOrders,order:vOrder,mats:vMats},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide};
 })();
