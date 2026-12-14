@@ -671,7 +671,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v60";
+const APP_VER="v61";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -1187,7 +1187,7 @@ const VIEWS={
       ${dayList.filter(x=>!x.done).length?`<div class="tag card"><strong>この日の周回</strong>
         ${(()=>{const u=routeUrl(dayList.filter(x=>!x.done).map(stopOf));return u?`<a class="btn kraft" href="${u}" target="_blank" rel="noopener">この順番のルートを地図で開く</a>`:""})()}
         <button class="btn" data-daymsg="${cal.sel}">ドライバーへの伝言をコピー</button>
-        ${cal.sel===t?`<button class="btn primary" data-dayroute="${t}">この順番で今日の周回にする</button>`:`<span class="note">当日になると「今日の周回」の画面から、この順番のまま周回を始められます。</span>`}</div>`:""}
+        ${cal.sel===t?"":`<span class="note">当日になると「今日の周回」の画面から、この順番のまま周回を始められます。</span>`}</div>`:""}
       ${ORD.calHtml(cal.sel)}
       ${upcoming.length?`<h2>これからの予定</h2>${upcoming.map(x=>schedRow(x,{date:true})).join("")}`:""}`,
       after(){
