@@ -274,7 +274,10 @@ const isMsg=x=>String(x.id).startsWith("msg:");
 const ackOf=x=>MISC.find(y=>y.id==="ack:"+x.id)||{};
 function setAck(x,o){let a=MISC.find(y=>y.id==="ack:"+x.id);if(!a){a={id:"ack:"+x.id,name:"確認："+(x.name||"")};MISC.push(a)}Object.assign(a,o)}
 const msgState=x=>{const a=ackOf(x),seen=a.rev??-1;if(x.cancelled)return seen>=(x.rev||0)?"":"cancel";if(!a.read&&!x.read)return "new";return (x.rev||0)>seen?"change":""};
-const inbox=()=>MISC.filter(x=>isMsg(x)&&x.to&&x.to===myEmail()&&msgState(x)).sort((a,b)=>(b.changedAt||b.at)-(a.changedAt||a.at));
+// 周回のお知らせは最新の1件だけ（送った周回は変更が多いため＝藤本さん指定）。ただし今走っている周回の変更・中止は残す
+const inboxFor=em=>{const all=MISC.filter(x=>isMsg(x)&&x.to&&x.to===em).sort((a,b)=>b.at-a.at);if(!all.length)return all;
+  const out=msgState(all[0])?[all[0]]:[];const run=em===myEmail()&&typeof ROUTE!=="undefined"&&ROUTE&&ROUTE.msgId;const cur=run&&all.find(x=>x.id===run);if(cur&&cur!==all[0]&&msgState(cur))out.push(cur);return out};
+const inbox=()=>inboxFor(myEmail());
 const mySent=()=>{const em=myEmail(),t=Date.now();return MISC.filter(x=>isMsg(x)&&(x.fromEmail?x.fromEmail===em:x.from===Cloud.user)&&t-(x.changedAt||x.at)<3*864e5).sort((a,b)=>b.at-a.at)};
 const recips=()=>MISC.filter(x=>String(x.id).startsWith("sub:")&&(x.subs||[]).length).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"));
 const pushKey=()=>MISC.find(x=>x.id==="key:push");
@@ -325,7 +328,7 @@ const memberName=em=>{if(NAME_BY_EMAIL[em])return NAME_BY_EMAIL[em];const r=MISC
 function dmMarkRead(from){const em=myEmail();if(!em||!dmUnreadFrom(from))return;let r=MISC.find(y=>y.id==="dmr:"+em);if(!r){r={id:"dmr:"+em,name:"連絡の既読："+(Cloud.user||em),seen:{}};MISC.push(r)}
   r.seen=Object.assign({},r.seen,{[from]:Date.now()});save();setBadge()}
 // the number on a person's app icon: 周回のお知らせ + 未読の連絡
-const unreadFor=em=>MISC.filter(x=>isMsg(x)&&x.to===em&&msgState(x)).length+dmUnreadFor(em)+ORD.shipNew(em).length;
+const unreadFor=em=>inboxFor(em).length+dmUnreadFor(em)+ORD.shipNew(em).length;
 async function sendDm(toList,text){const now=Date.now(),grp=now.toString(36);
   MISC.filter(x=>isDm(x)&&now-(x.at||0)>90*864e5).forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // 90日で消える
   toList.forEach((to,i)=>MISC.push({id:"dm:"+grp+i+Math.random().toString(36).slice(2,5),name:`連絡 → ${memberName(to)}さん`,from:Cloud.user,fromEmail:myEmail(),to,toName:memberName(to),at:now,grp,text}));
@@ -391,14 +394,14 @@ async function sendChange(){const x=MISC.find(y=>y.id===SENT.id);if(!x){endSentE
   to.filter(em=>em!==x.to).forEach((em,i)=>{const m=newRouteMsg(em,stops,now+1+i,to.length>1);MISC.push(m);fresh.push(m)});
   ROUTE.driver=keepDriver;endSentEdit();save();try{await Cloud.flushNow()}catch(e){}
   const notes=[];
-  if(dropped)notes.push(await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:x.id}));
-  else notes.push(await pushTo(x.to,{title:"周回が変更されました",body:`${Cloud.user}さんから：変更後 ${x.stops.length}か所`,tag:x.id}));
+  if(dropped)notes.push(await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"}));
+  else notes.push(await pushTo(x.to,{title:"周回が変更されました",body:`${Cloud.user}さんから：変更後 ${x.stops.length}か所`,tag:"route"}));
   for(const m of fresh)notes.push(await pushRouteMsg(m));
   const names=to.map(memberName).join("・");
   stack=[{view:"today"}];render();window.scrollTo(0,0);
   toast(dropped?`${x.toName}さんの周回は中止にして、${names}さんに送りました。`:`${names}さんに変更を送りました。${fresh.length?"":notes[0]}`)}
 async function cancelSent(id){const x=MISC.find(y=>y.id===id);if(!x)return;x.cancelled=true;x.rev=(x.rev||0)+1;x.changedAt=Date.now();save();render();try{await Cloud.flushNow()}catch(e){}
-  const note=await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:x.id});toast(`${x.toName}さんに中止を知らせました。${note}`)}
+  const note=await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"});toast(`${x.toName}さんに中止を知らせました。${note}`)}
 // このスマホがお知らせ（アイコンのバッジ）を受け取れる状態か: 許可・登録のどちらかが欠けていれば案内を出す
 function pushReady(){const mine=MISC.find(x=>x.id==="sub:"+myEmail());return !!localStorage.getItem("torihiki-push-v1")&&"Notification" in window&&Notification.permission==="granted"&&!!(mine&&(mine.subs||[]).length)}
 function pushPromptHtml(){if(!(window.Cloud&&Cloud.enabled)||!myEmail()||pushReady())return "";
@@ -422,7 +425,7 @@ function newRouteMsg(em,stops,at,own){const name=memberName(em),keep=ROUTE.drive
   const m={id:"msg:"+at.toString(36)+Math.random().toString(36).slice(2,6),name:`周回 → ${name}さん`,to:em,toName:name,from:Cloud.user,fromEmail:myEmail(),at,date:ymd(new Date()),driver:ROUTE.driver,start:ROUTE.start,stops:JSON.parse(JSON.stringify(stops)),text:message(),read:false};
   ROUTE.driver=keep;return m}
 async function pushRouteMsg(m){const r=MISC.find(x=>x.id==="sub:"+m.to),k=pushKey(),st=m.stops||[];if(!(k&&k.relay&&k.jwk&&r&&(r.subs||[]).length))return 0;
-  try{const codes=await Push.send(k.relay,k,r.subs,{title:"周回が届きました",body:`${Cloud.user}さんから ${st.length}か所（最初：${(SP(st[0])||{}).name||""}）`,badge:unreadFor(m.to)||1,tag:m.id});
+  try{const codes=await Push.send(k.relay,k,r.subs,{title:"周回が届きました",body:`${Cloud.user}さんから ${st.length}か所（最初：${(SP(st[0])||{}).name||""}）`,badge:unreadFor(m.to)||1,tag:"route"});
     const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
     return codes.some(c=>c>=200&&c<300)?1:-1}catch(err){console.error(err);return -1}}
 async function sendRoute(){const to=validTo(ROUTE.to);if(!to.length)return;
@@ -695,7 +698,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v64";
+const APP_VER="v65";
 const VIEWS={
   ...ORD.views,
   home(){
