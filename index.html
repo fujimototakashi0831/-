@@ -366,17 +366,21 @@ function inboxHtml(){const m=inbox();if(!m.length)return "";
     <div class="btns"><button class="btn" data-msgview="${x.id}">伝言を見る</button><button class="btn" data-msgok="${x.id}">確認した（消す）</button></div>
     <pre class="msg" data-msgtext="${x.id}" hidden>${esc(x.text||"")}</pre></div>`}).join("")+(m.length>4?`<div class="note">ほかに${m.length-4}件あります</div>`:"")}
 // 送った周回（送った人の画面）: change or cancel, the driver gets a notice
-function sentHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const m=mySent();if(!m.length)return "";
+function sentHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const seen=new Set(),m=mySent().filter(x=>{if(seen.has(x.to))return false;seen.add(x.to);return !x.cancelled});if(!m.length)return "";
   return `<div class="card"><strong>送った周回</strong>${m.map(x=>{const st=x.stops||[];const n=st.map(s=>(SP(s)||{}).name).filter(Boolean);
     const stat=x.cancelled?'<span class="chip" style="background:var(--warn);color:#fff">中止</span>':(x.rev?'<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">変更済み</span>':"")+(ackOf(x).read?'<span class="chip" style="color:var(--ok,#2e7d32);border:1px solid currentColor">確認済み</span>':'<span class="chip" style="color:var(--muted,#777);border:1px solid currentColor">未確認</span>');
-    return `<div class="mini-row" style="flex-wrap:wrap"><div class="grow"><div class="row">${stat}<strong>${esc(x.toName||"")}さん</strong></div><div class="sub">${x.date&&x.date!==ymd(new Date(x.at))?dLabel(x.date)+"分　":""}${hhmm(x.at)} 送信　${x.cancelled?"<s>":""}${st.length}か所：${esc(n.slice(0,3).join(" → "))}${n.length>3?" ほか":""}${x.cancelled?"</s>":""}</div></div>
+    return `<div class="mini-row" style="flex-wrap:wrap"><div class="grow"><div class="row">${stat}<strong>${esc(x.toName||"")}さん</strong>${pushChip(x.pushSt)}</div><div class="sub">${x.date&&x.date!==ymd(new Date(x.at))?dLabel(x.date)+"分　":""}${hhmm(x.at)} 送信　${x.cancelled?"<s>":""}${st.length}か所：${esc(n.slice(0,3).join(" → "))}${n.length>3?" ほか":""}${x.cancelled?"</s>":""}</div></div>
       ${x.cancelled?"":`<div class="tools"><button class="mini" data-sentedit="${x.id}">変更する</button><button class="mini" data-sentcancel="${x.id}">中止する</button></div>`}</div>`}).join("")}</div>`}
-async function pushTo(email,payload){const r=recips().find(x=>x.email===email);const k=pushKey();
-  if(!r||!k||!k.relay||!k.jwk||!(r.subs||[]).length)return "相手がアプリを開くと表示されます。";
+// お知らせを送って結果を返す: "ok" | "nosub"(相手の端末が未登録) | "norelay"(送信役URLなし) | "err:<code>" | "fail"
+async function pushRaw(email,payload){const r=MISC.find(x=>x.id==="sub:"+email),k=pushKey();
+  if(!k||!k.relay||!k.jwk)return "norelay";if(!r||!(r.subs||[]).length)return "nosub";
   try{payload.badge=unreadFor(email)||1;const codes=await Push.send(k.relay,k,r.subs,payload);
     const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
-    return codes.some(c=>c>=200&&c<300)?"お知らせも届けました。":"お知らせは届きませんでした（相手がアプリを開くと表示されます）。"}
-  catch(err){console.error(err);return "お知らせを送れませんでした（相手がアプリを開くと表示されます）。"}}
+    return codes.some(c=>c>=200&&c<300)?"ok":gone.length===r.subs.length+gone.length&&gone.length?"nosub":"err:"+codes.join(",")}
+  catch(err){console.error(err);return "fail"}}
+const pushNote=st=>st==="ok"?"お知らせも届けました。":st==="nosub"?"相手のスマホのお知らせがオフです（相手がアプリを開くと表示されます）。":st==="norelay"?"通知の送信役URLが未設定のため、お知らせは送れていません。":"お知らせを送れませんでした（相手がアプリを開くと表示されます）。";
+const pushChip=st=>!st?"":st==="ok"?'<span class="chip" style="color:var(--ok,#2e7d32);border:1px solid currentColor">📳 お知らせ済み</span>':st==="nosub"?'<span class="chip" style="color:var(--warn);border:1px solid currentColor">📵 相手のお知らせオフ</span>':st==="norelay"?'<span class="chip" style="color:var(--warn);border:1px solid currentColor">⚠️ 送信役URLなし</span>':`<span class="chip" style="color:var(--warn);border:1px solid currentColor">⚠️ お知らせ失敗 ${esc(String(st).replace("err:",""))}</span>`;
+async function pushTo(email,payload,msg){const st=await pushRaw(email,payload);if(msg){msg.pushSt=st;save()}return pushNote(st)}
 // 送った周回を変更する: the same 周回 screens; the sender's own today round waits in SENT.keep
 const SEKEY="torihiki-sentedit-v1";
 let SENT=null;
@@ -394,14 +398,14 @@ async function sendChange(){const x=MISC.find(y=>y.id===SENT.id);if(!x){endSentE
   to.filter(em=>em!==x.to).forEach((em,i)=>{const m=newRouteMsg(em,stops,now+1+i,to.length>1);MISC.push(m);fresh.push(m)});
   ROUTE.driver=keepDriver;endSentEdit();save();try{await Cloud.flushNow()}catch(e){}
   const notes=[];
-  if(dropped)notes.push(await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"}));
-  else notes.push(await pushTo(x.to,{title:"周回が変更されました",body:`${Cloud.user}さんから：変更後 ${x.stops.length}か所`,tag:"route"}));
+  if(dropped)notes.push(await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"},x));
+  else notes.push(await pushTo(x.to,{title:"周回が変更されました",body:`${Cloud.user}さんから：変更後 ${x.stops.length}か所`,tag:"route"},x));
   for(const m of fresh)notes.push(await pushRouteMsg(m));
   const names=to.map(memberName).join("・");
   stack=[{view:"today"}];render();window.scrollTo(0,0);
   toast(dropped?`${x.toName}さんの周回は中止にして、${names}さんに送りました。`:`${names}さんに変更を送りました。${fresh.length?"":notes[0]}`)}
 async function cancelSent(id){const x=MISC.find(y=>y.id===id);if(!x)return;x.cancelled=true;x.rev=(x.rev||0)+1;x.changedAt=Date.now();save();render();try{await Cloud.flushNow()}catch(e){}
-  const note=await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"});toast(`${x.toName}さんに中止を知らせました。${note}`)}
+  const note=await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"},x);toast(`${x.toName}さんに中止を知らせました。${note}`)}
 // このスマホがお知らせ（アイコンのバッジ）を受け取れる状態か: 許可・登録のどちらかが欠けていれば案内を出す
 function pushReady(){const mine=MISC.find(x=>x.id==="sub:"+myEmail());return !!localStorage.getItem("torihiki-push-v1")&&"Notification" in window&&Notification.permission==="granted"&&!!(mine&&(mine.subs||[]).length)}
 function pushPromptHtml(){if(!(window.Cloud&&Cloud.enabled)||!myEmail()||pushReady())return "";
@@ -424,10 +428,8 @@ const validTo=to=>(to||[]).filter(x=>members().some(m=>m.email===x)||(SENT&&(MIS
 function newRouteMsg(em,stops,at,own){const name=memberName(em),keep=ROUTE.driver;if(own)ROUTE.driver=name;
   const m={id:"msg:"+at.toString(36)+Math.random().toString(36).slice(2,6),name:`周回 → ${name}さん`,to:em,toName:name,from:Cloud.user,fromEmail:myEmail(),at,date:ymd(new Date()),driver:ROUTE.driver,start:ROUTE.start,stops:JSON.parse(JSON.stringify(stops)),text:message(),read:false};
   ROUTE.driver=keep;return m}
-async function pushRouteMsg(m){const r=MISC.find(x=>x.id==="sub:"+m.to),k=pushKey(),st=m.stops||[];if(!(k&&k.relay&&k.jwk&&r&&(r.subs||[]).length))return 0;
-  try{const codes=await Push.send(k.relay,k,r.subs,{title:"周回が届きました",body:`${Cloud.user}さんから ${st.length}か所（最初：${(SP(st[0])||{}).name||""}）`,badge:unreadFor(m.to)||1,tag:"route"});
-    const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
-    return codes.some(c=>c>=200&&c<300)?1:-1}catch(err){console.error(err);return -1}}
+async function pushRouteMsg(m){const st=m.stops||[];const r=await pushRaw(m.to,{title:"周回が届きました",body:`${Cloud.user}さんから ${st.length}か所（最初：${(SP(st[0])||{}).name||""}）`,tag:"route"});
+  m.pushSt=r;save();return r==="ok"?1:r==="nosub"?0:-1}
 async function sendRoute(){const to=validTo(ROUTE.to);if(!to.length)return;
   const btn=$("#sendR");btn.disabled=true;btn.textContent="送っています…";
   const stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});
@@ -438,7 +440,7 @@ async function sendRoute(){const to=validTo(ROUTE.to);if(!to.length)return;
   const sent=to.map((em,i)=>newRouteMsg(em,stops,now+i,to.length>1));sent.forEach(m=>MISC.push(m));save();
   try{await Cloud.flushNow()}catch(e){}
   let ok=0,ng=0;for(const m of sent){const r=await pushRouteMsg(m);if(r>0)ok++;else if(r<0)ng++}
-  const note=ok&&ok===sent.length?"お知らせも届けました。":ok?"お知らせが届かなかった人は、アプリを開くと表示されます。":"相手がアプリを開くと表示されます。";
+  const note=ok===sent.length?"お知らせも届けました。":pushNote(sent.map(m=>m.pushSt).find(x=>x!=="ok"));
   btn.disabled=false;btn.textContent=`${whoNames(to)}さんに送る`;toast(`${whoNames(to)}さんに送りました。${note}`)}
 // 祝日 (weekday ones; 土日 are always off) and 会社独自の休日, from the company's 2027 and 2028 calendar PDFs (2027/1〜2029/1)
 const HOL_NAT={"2027-01-01":"元日","2027-01-11":"成人の日","2027-02-11":"建国記念の日","2027-02-23":"天皇誕生日","2027-03-22":"振替休日","2027-04-29":"昭和の日","2027-05-03":"憲法記念日","2027-05-04":"みどりの日","2027-05-05":"こどもの日","2027-07-19":"海の日","2027-08-11":"山の日","2027-09-20":"敬老の日","2027-09-23":"秋分の日","2027-10-11":"スポーツの日","2027-11-03":"文化の日","2027-11-23":"勤労感謝の日","2028-01-10":"成人の日","2028-02-11":"建国記念の日","2028-02-23":"天皇誕生日","2028-03-20":"春分の日","2028-05-03":"憲法記念日","2028-05-04":"みどりの日","2028-05-05":"こどもの日","2028-07-17":"海の日","2028-08-11":"山の日","2028-09-18":"敬老の日","2028-09-22":"秋分の日","2028-10-09":"スポーツの日","2028-11-03":"文化の日","2028-11-23":"勤労感謝の日","2029-01-01":"元日","2029-01-08":"成人の日"};
@@ -520,7 +522,7 @@ async function sendDay(t,btn){const to=(DAYTO[t]||[]).filter(e=>members().some(m
   const sent=to.map((em,i)=>{const m=newRouteMsg(em,stops,now+i,to.length>1);m.date=t;return m});ROUTE=keep;sent.forEach(m=>MISC.push(m));save();
   try{await Cloud.flushNow()}catch(e){}
   let ok=0;for(const m of sent){if(await pushRouteMsg(m)>0)ok++}
-  delete DAYTO[t];render();toast(`${names}さんに${dLabel(t)}の周回を送りました。${ok===sent.length?"お知らせも届けました。":ok?"お知らせが届かなかった人は、アプリを開くと表示されます。":"相手がアプリを開くと表示されます。"}`)}
+  delete DAYTO[t];render();toast(`${names}さんに${dLabel(t)}の周回を送りました。${ok===sent.length?"お知らせも届けました。":pushNote(sent.map(m=>m.pushSt).find(x=>x!=="ok"))}`)}
 function startBooking(t){if(SENT)endSentEdit();
   if(BOOK){BOOK.date=t;saveRoute();return}
   const items=schedOn(t).filter(x=>!x.done);
@@ -698,7 +700,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v65";
+const APP_VER="v66";
 const VIEWS={
   ...ORD.views,
   home(){
