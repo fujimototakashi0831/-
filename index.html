@@ -695,7 +695,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v63";
+const APP_VER="v64";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -724,6 +724,7 @@ const VIEWS={
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
+      ${window.Cloud&&Cloud.enabled&&myEmail()?`<div class="foot"><span>🔔 このスマホのお知らせ：${pushReady()?"オン":"オフ"}</span><button type="button" class="link" data-pushon="1">${pushReady()?"登録し直す":"オンにする"}</button></div>`:""}
       <div class="foot"><span>アプリの版：${APP_VER}</span><button type="button" class="link" id="verChk">最新か確かめる</button></div>`,
       after(){$("#verChk").onclick=()=>checkVersion(true)}};
   },
