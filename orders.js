@@ -86,9 +86,7 @@ function calHtml(d){const ev=evOn(d);if(!ev.length)return "";
 
 /* ---------- メイン画面のボタン ---------- */
 function tiles(tile){const act=all().filter(o=>!isDone(o));const late=act.filter(o=>o.due&&daysLeft(o.due)<0).length;
-  let none=0;act.forEach(o=>rows(o).forEach(m=>{if(!isProc(m)&&!isLami(m)&&m.status==="未発注")none++}));
-  return tile("orders","📦","案件・進捗",act.length?`進行中 ${act.length}件${late?`・超過 ${late}`:""}`:"作業伝票を読み込む",late?"hasnew":"")+
-    tile("mats","🧾","資材・外注",none?`未発注 ${none}件`:"発注・入荷の確認",none?"hasnew":"")}
+  return tile("orders","📦","案件・進捗",act.length?`進行中 ${act.length}件${late?`・超過 ${late}`:""}`:"作業伝票を読み込む",late?"hasnew":"")}
 
 /* ---------- 案件の一覧 ---------- */
 const LS={q:"",f:"進行中"};
@@ -532,5 +530,5 @@ const css=document.createElement("style");css.textContent=`
 .o-pick .calg button.out span{opacity:.35}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,mats:vMats},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide};
+return {views:{orders:vOrders,order:vOrder},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide};
 })();
