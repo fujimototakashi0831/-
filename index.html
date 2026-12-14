@@ -393,23 +393,35 @@ async function pushOn(){try{const em=myEmail();if(!em)throw new Error("ログイ
   let r=MISC.find(x=>x.id==="sub:"+em);if(!r){r={id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]};MISC.push(r)}
   r.subs=(r.subs||[]).filter(x=>x.endpoint!==sub.endpoint);r.subs.push({endpoint:sub.endpoint,keys:sub.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()});r.subs=r.subs.slice(-4);
   save();try{localStorage.setItem("torihiki-push-v1","1")}catch(e){}render();toast("お知らせを受け取れるようにしました")}catch(err){console.error(err);toast(err.message||"できませんでした")}}
-async function sendRoute(){const to=$("#to").value;const r=recips().find(x=>x.email===to);if(!r)return;
+const whoNames=to=>(to||[]).map(memberName).join("・");
+function whoPickHtml(){if(SENT||!(window.Cloud&&Cloud.enabled))return "";const ms=members(),to=ROUTE.to||[];
+  if(!ms.length)return `<span class="note">メンバーを選んで送るには、「✉️ 連絡」の「メンバーを追加」で登録してください。</span>`;
+  return `<span class="note">メンバーから選ぶ（何人でも）</span><div class="seg" style="flex-wrap:wrap">${ms.map(m=>`<button type="button" data-whom="${esc(m.email)}" aria-pressed="${to.includes(m.email)}">${esc(m.name)}</button>`).join("")}</div>`}
+function sendBoxHtml(){const to=(ROUTE.to||[]).filter(x=>members().some(m=>m.email===x));
+  if(!to.length)return `<span class="note">上の「誰に」でメンバーを選ぶと、ここから送れます。</span>`;
+  const off=to.filter(e=>!((MISC.find(x=>x.id==="sub:"+e)||{}).subs||[]).length).map(memberName);
+  return `<button class="btn primary xl" id="sendR">${esc(whoNames(to))}さんに送る</button>${off.length?`<span class="note">${esc(off.join("・"))}さんはお知らせ未設定です（アプリを開くと周回が表示されます）。</span>`:""}`}
+async function sendRoute(){const to=(ROUTE.to||[]).filter(x=>members().some(m=>m.email===x));if(!to.length)return;
   const btn=$("#sendR");btn.disabled=true;btn.textContent="送っています…";
   const stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});
-  if(!ROUTE.driver){ROUTE.driver=r.name;saveRoute()}
+  if(!ROUTE.driver){ROUTE.driver=whoNames(to);saveRoute()}
   const now=Date.now();
   MISC.filter(x=>String(x.id).startsWith("msg:")&&now-(x.at||0)>30*864e5).forEach(x=>{MISC=MISC.filter(y=>y!==x&&y.id!=="ack:"+x.id);markDeleted(x.id);markDeleted("ack:"+x.id)}); // clean up after 30 days
-  const m={id:"msg:"+now.toString(36)+Math.random().toString(36).slice(2,6),name:`周回 → ${r.name}さん`,to:r.email,toName:r.name,from:Cloud.user,fromEmail:myEmail(),at:now,date:ymd(new Date()),driver:ROUTE.driver,start:ROUTE.start,stops,text:message(),read:false};
-  MISC.push(m);save();
-  let note="相手がアプリを開くと表示されます。";
+  // one 1対1 message per person; each one's 伝言 is addressed to that person
+  const keepDriver=ROUTE.driver,sent=[];
+  to.forEach((em,i)=>{const name=memberName(em);if(to.length>1)ROUTE.driver=name;
+    const m={id:"msg:"+(now+i).toString(36)+Math.random().toString(36).slice(2,6),name:`周回 → ${name}さん`,to:em,toName:name,from:Cloud.user,fromEmail:myEmail(),at:now+i,date:ymd(new Date()),driver:ROUTE.driver,start:ROUTE.start,stops:JSON.parse(JSON.stringify(stops)),text:message(),read:false};
+    MISC.push(m);sent.push(m)});
+  ROUTE.driver=keepDriver;save();
+  let ok=0,ng=0;
   try{await Cloud.flushNow()}catch(e){}
   const k=pushKey();
-  if(k&&k.relay&&k.jwk){try{const unread=unreadFor(r.email)||1;
-    const codes=await Push.send(k.relay,k,r.subs,{title:"周回が届きました",body:`${Cloud.user}さんから ${stops.length}か所（最初：${(SP(stops[0])||{}).name||""}）`,badge:unread,tag:m.id});
-    const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
-    note=codes.some(c=>c>=200&&c<300)?"お知らせも届けました。":"お知らせは届きませんでした（相手がアプリを開くと表示されます）。"}
-    catch(err){console.error(err);note="お知らせを送れませんでした（相手がアプリを開くと表示されます）。"}}
-  btn.disabled=false;btn.textContent="この周回を送る";toast(`${r.name}さんに送りました。${note}`)}
+  for(const m of sent){const r=MISC.find(x=>x.id==="sub:"+m.to);if(!(k&&k.relay&&k.jwk&&r&&(r.subs||[]).length))continue;
+    try{const codes=await Push.send(k.relay,k,r.subs,{title:"周回が届きました",body:`${Cloud.user}さんから ${stops.length}か所（最初：${(SP(stops[0])||{}).name||""}）`,badge:unreadFor(m.to)||1,tag:m.id});
+      const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
+      if(codes.some(c=>c>=200&&c<300))ok++;else ng++}catch(err){console.error(err);ng++}}
+  const note=ok&&!ng&&ok===sent.length?"お知らせも届けました。":ok?"お知らせが届かなかった人は、アプリを開くと表示されます。":"相手がアプリを開くと表示されます。";
+  btn.disabled=false;btn.textContent=`${whoNames(to)}さんに送る`;toast(`${whoNames(to)}さんに送りました。${note}`)}
 // 祝日 (weekday ones; 土日 are always off) and 会社独自の休日, from the company's 2027 and 2028 calendar PDFs (2027/1〜2029/1)
 const HOL_NAT={"2027-01-01":"元日","2027-01-11":"成人の日","2027-02-11":"建国記念の日","2027-02-23":"天皇誕生日","2027-03-22":"振替休日","2027-04-29":"昭和の日","2027-05-03":"憲法記念日","2027-05-04":"みどりの日","2027-05-05":"こどもの日","2027-07-19":"海の日","2027-08-11":"山の日","2027-09-20":"敬老の日","2027-09-23":"秋分の日","2027-10-11":"スポーツの日","2027-11-03":"文化の日","2027-11-23":"勤労感謝の日","2028-01-10":"成人の日","2028-02-11":"建国記念の日","2028-02-23":"天皇誕生日","2028-03-20":"春分の日","2028-05-03":"憲法記念日","2028-05-04":"みどりの日","2028-05-05":"こどもの日","2028-07-17":"海の日","2028-08-11":"山の日","2028-09-18":"敬老の日","2028-09-22":"秋分の日","2028-10-09":"スポーツの日","2028-11-03":"文化の日","2028-11-23":"勤労感謝の日","2029-01-01":"元日","2029-01-08":"成人の日"};
 const HOL_CO=["2027-04-30","2027-08-12","2027-08-13","2027-12-30","2027-12-31","2028-01-03","2028-05-01","2028-05-02","2028-08-14","2028-08-15","2029-01-02","2029-01-03","2029-01-04","2029-01-05"];
@@ -649,7 +661,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v58";
+const APP_VER="v59";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -811,7 +823,7 @@ const VIEWS={
     const T=SENT?"送った周回を変更":BOOK?"周回を予約":"周回を組む";
     if(!stops.length) return {title:T,html:`${bookDate}<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
     return {title:T,html:`${bookDate}
-      <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div></div>
+      <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div>${whoPickHtml()}</div>
       <h2>回る順番（${stops.length}か所）</h2><span class="note">各行き先の「↑上へ」「↓下へ」で順番を入れ替え、「削除」で外せます。積み荷・時間は入れるとそのまま保存されます（時間は「成り行き」や「10時着」「10時までに」を選べます）。</span>
       ${stops.map((s,i)=>{const p=SP(s);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
         <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong>${s.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">完了</span>':""}</div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
@@ -826,8 +838,8 @@ const VIEWS={
       <div class="tag card"><strong>ルート</strong><span class="note">今いる場所から、上の順番で全部回るルートをGoogleマップで開きます。</span>
         <a class="btn kraft" id="mapLink" href="${routeUrl(stops)}" target="_blank" rel="noopener">ルートを地図で開く</a>
         ${stops.length>4?'<span class="note">スマホのGoogleマップは経由地が多いと一部しか表示されないことがあります。</span>':""}</div>
-      ${window.Cloud&&Cloud.enabled&&!BOOK&&!SENT?`<div class="card"><strong>アプリでドライバーに送る</strong><span class="note">送った相手のスマホにお知らせが届き、アプリを開くとこの周回をそのまま始められます。</span>
-        ${recips().length?`<label>送る相手<select id="to">${recips().map(r=>`<option value="${esc(r.email)}">${esc(r.name)}</option>`).join("")}</select></label><button class="btn primary xl" id="sendR">この周回を送る</button>`:`<span class="note">受け取る人がまだいません。ドライバーのスマホでアプリを開き、「このスマホでお知らせを受け取る」を押してもらってください。</span>`}
+      ${window.Cloud&&Cloud.enabled&&!BOOK&&!SENT?`<div class="card"><strong>アプリでドライバーに送る</strong><span class="note">上の「誰に」で選んだメンバーのスマホにお知らせが届き、アプリを開くとこの周回をそのまま始められます。</span>
+        <div id="sendBox" style="display:flex;flex-direction:column;gap:8px">${sendBoxHtml()}</div>
         ${pushKey()&&pushKey().relay?"":`<span class="note">通知の送信役がまだ設定されていません。送った周回は、相手がアプリを開いたときに表示されます。</span>`}</div>`:""}
       <div class="card"><strong>ドライバーにLINE等で送る場合の伝言</strong><pre class="msg" id="msg"></pre>
         <button class="btn primary" id="cp">伝言をコピー</button>
@@ -838,7 +850,10 @@ const VIEWS={
         ROUTE.stops=stops;
         const upd=()=>{$("#msg").textContent=message();$("#mapLink").href=routeUrl(ROUTE.stops)};
         upd();
-        $("#r-driver").oninput=e=>{ROUTE.driver=e.target.value.trim();saveRoute();upd()};
+        $("#r-driver").oninput=e=>{ROUTE.driver=e.target.value.trim();if((ROUTE.to||[]).length&&ROUTE.driver!==whoNames(ROUTE.to)){ROUTE.to=[];document.querySelectorAll("[data-whom]").forEach(b=>b.setAttribute("aria-pressed","false"));sendBox()}saveRoute();upd()};
+        const sendBox=()=>{const w=$("#sendBox");if(w)w.innerHTML=sendBoxHtml();if($("#sendR"))$("#sendR").onclick=sendRoute};
+        document.querySelectorAll("[data-whom]").forEach(b=>b.onclick=()=>{const em=b.dataset.whom,to=(ROUTE.to||[]).filter(x=>members().some(m=>m.email===x));const i=to.indexOf(em);if(i>=0)to.splice(i,1);else to.push(em);
+          ROUTE.to=to;ROUTE.driver=whoNames(to);$("#r-driver").value=ROUTE.driver;b.setAttribute("aria-pressed",String(i<0));saveRoute();upd();sendBox()});
         $("#r-start").oninput=e=>{ROUTE.start=e.target.value.trim();saveRoute();upd()};
         document.querySelectorAll("[data-f]").forEach(el=>el.oninput=()=>{ROUTE.stops[+el.dataset.i][el.dataset.f]=el.value.trim();saveRoute();upd()});
         wireTm($("#view"),(i,v)=>{ROUTE.stops[+i].tm=v;saveRoute();upd()});
