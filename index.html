@@ -700,7 +700,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v66";
+const APP_VER="v67";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -875,20 +875,15 @@ const VIEWS={
       <button class="btn" id="more">＋ 行き先を足す</button>
       ${tmpAdd}
       ${SENT?`<button class="btn primary xl" id="sendChg">変更を${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送る</button><button class="btn" id="sentQuit">変更をやめる</button>`:BOOK?`<button class="btn primary xl" id="reserve">この内容で ${dLabel(BOOK.date)} に予約する</button>`:`<button class="btn primary" id="goRun">この順番で今日の周回にする</button>`}
-      <div class="tag card"><strong>ルート</strong><span class="note">今いる場所から、上の順番で全部回るルートをGoogleマップで開きます。</span>
-        <a class="btn kraft" id="mapLink" href="${routeUrl(stops)}" target="_blank" rel="noopener">ルートを地図で開く</a>
-        ${stops.length>4?'<span class="note">スマホのGoogleマップは経由地が多いと一部しか表示されないことがあります。</span>':""}</div>
       ${window.Cloud&&Cloud.enabled&&!BOOK&&!SENT?`<div class="card"><strong>アプリでドライバーに送る</strong><span class="note">上の「誰に」で選んだメンバーのスマホにお知らせが届き、アプリを開くとこの周回をそのまま始められます。</span>
         <div id="sendBox" style="display:flex;flex-direction:column;gap:8px">${sendBoxHtml()}</div>
         ${pushKey()&&pushKey().relay?"":`<span class="note">通知の送信役がまだ設定されていません。送った周回は、相手がアプリを開いたときに表示されます。</span>`}</div>`:""}
-      <div class="card"><strong>ドライバーにLINE等で送る場合の伝言</strong><pre class="msg" id="msg"></pre>
-        <button class="btn primary" id="cp">伝言をコピー</button>
-        <button class="btn" id="clear">周回を空にする</button>
+      <div class="card"><button class="btn" id="clear">周回を空にする</button>
         <div id="clearConfirm" hidden class="btns"><span class="note">行き先をすべて外しますか？</span><button class="btn" id="clearYes">空にする</button></div></div>`,
       after(){
         // stops shown = live stops; keep indexes aligned by dropping dead ones
         ROUTE.stops=stops;
-        const upd=()=>{$("#msg").textContent=message();$("#mapLink").href=routeUrl(ROUTE.stops)};
+        const upd=()=>{};
         upd();
         $("#r-driver").oninput=e=>{ROUTE.driver=e.target.value.trim();if((ROUTE.to||[]).length&&ROUTE.driver!==whoNames(ROUTE.to)){ROUTE.to=[];document.querySelectorAll("[data-whom]").forEach(b=>b.setAttribute("aria-pressed","false"));sendBox()}saveRoute();upd()};
         const sendBox=()=>{const w=$("#sendBox");if(w)w.innerHTML=sendBoxHtml();if($("#sendR"))$("#sendR").onclick=sendRoute};
@@ -907,7 +902,6 @@ const VIEWS={
         if($("#reserve"))$("#reserve").onclick=reserve;
         if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute();render()};
         tmpWire();
-        $("#cp").onclick=()=>copy(message(),"伝言を");
         if($("#sendR"))$("#sendR").onclick=sendRoute;
         if($("#sendChg"))$("#sendChg").onclick=sendChange;
         if($("#sentQuit"))$("#sentQuit").onclick=()=>{endSentEdit();stack=[{view:"today"}];render();toast("変更をやめました")};
