@@ -337,7 +337,8 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
   const by={};un.forEach(x=>{(by[x.fromEmail]=by[x.fromEmail]||[]).push(x)});
   return `<div class="card now"><span class="eyebrow">新しい連絡（${un.length}件）</span>${Object.entries(by).map(([f,l])=>{const last=l.sort((a,b)=>b.at-a.at)[0];
     return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
-function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
+function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
+try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
 async function ensureKey(){let k=pushKey();if(k&&k.pub&&k.jwk)return k;const nk=await Push.newKeys();if(!k){k={id:"key:push",name:"お知らせの鍵（消さないでください）",relay:""};MISC.push(k)}Object.assign(k,nk);save();return k}
@@ -398,8 +399,12 @@ async function sendChange(){const x=MISC.find(y=>y.id===SENT.id);if(!x){endSentE
   toast(dropped?`${x.toName}さんの周回は中止にして、${names}さんに送りました。`:`${names}さんに変更を送りました。${fresh.length?"":notes[0]}`)}
 async function cancelSent(id){const x=MISC.find(y=>y.id===id);if(!x)return;x.cancelled=true;x.rev=(x.rev||0)+1;x.changedAt=Date.now();save();render();try{await Cloud.flushNow()}catch(e){}
   const note=await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:x.id});toast(`${x.toName}さんに中止を知らせました。${note}`)}
-function pushPromptHtml(){if(!(window.Cloud&&Cloud.enabled)||localStorage.getItem("torihiki-push-v1"))return "";
-  return `<div class="card"><strong>お知らせ</strong><span class="note">周回や連絡が届いたときに、このスマホにお知らせとアイコンの数字（バッジ）を出せます。</span><button class="btn" data-pushon="1">このスマホでお知らせを受け取る</button></div>`}
+// このスマホがお知らせ（アイコンのバッジ）を受け取れる状態か: 許可・登録のどちらかが欠けていれば案内を出す
+function pushReady(){const mine=MISC.find(x=>x.id==="sub:"+myEmail());return !!localStorage.getItem("torihiki-push-v1")&&"Notification" in window&&Notification.permission==="granted"&&!!(mine&&(mine.subs||[]).length)}
+function pushPromptHtml(){if(!(window.Cloud&&Cloud.enabled)||!myEmail()||pushReady())return "";
+  if(!("Notification" in window)||!("serviceWorker" in navigator))return `<div class="card" style="border:2px solid var(--navy)"><strong>🔔 アイコンに数字（バッジ）を出すには</strong><span class="note">iPhoneは、Safariの共有ボタン →「ホーム画面に追加」で入れたアプリから開くと、お知らせを受け取れるようになります。</span></div>`;
+  if(Notification.permission==="denied")return `<div class="card" style="border:2px solid var(--warn)"><strong>🔔 お知らせが「許可しない」になっています</strong><span class="note">このままでは周回や連絡が届いてもアイコンに数字が出ません。iPhoneは 設定 → 通知 → 東洋ビジネス、Androidは 設定 → アプリ → 東洋ビジネス → 通知 で、通知を許可（iPhoneは「バッジ」も）オンにしてから、下のボタンを押してください。</span><button class="btn primary" data-pushon="1">このスマホでお知らせを受け取る</button></div>`;
+  return `<div class="card" style="border:2px solid var(--navy)"><strong>🔔 お知らせがまだオフです</strong><span class="note">オンにすると、周回や連絡が届いたときにお知らせが出て、アプリのアイコンに数字（バッジ）が付きます。押したあと「許可」を選んでください。</span><button class="btn primary xl" data-pushon="1">このスマホでお知らせを受け取る</button></div>`}
 async function pushOn(){try{const em=myEmail();if(!em)throw new Error("ログインしてから押してください");const k=await ensureKey();const sub=await Push.subscribe(k.pub);
   let r=MISC.find(x=>x.id==="sub:"+em);if(!r){r={id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]};MISC.push(r)}
   r.subs=(r.subs||[]).filter(x=>x.endpoint!==sub.endpoint);r.subs.push({endpoint:sub.endpoint,keys:sub.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()});r.subs=r.subs.slice(-4);
@@ -690,7 +695,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v62";
+const APP_VER="v63";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -701,6 +706,7 @@ const VIEWS={
     const tile=(go,ic,lab,sub,cls="")=>`<button type="button" class="tile ${cls}" data-go="${go}"><span class="ic" aria-hidden="true">${ic}</span><span class="lab">${lab}</span>${sub?`<span class="tsub">${sub}</span>`:""}</button>`;
     return {title:"東洋ビジネス",html:`
       <div class="hello"><div class="hd">${who}${hello}</div><div class="note">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）${kind==="red"?"　休日":kind==="co"?"　会社の休日":""}</div></div>
+      ${pushPromptHtml()}
       ${dmInboxHtml()}
       ${ORD.shipHtml()}
       ${inboxHtml()}
@@ -718,7 +724,6 @@ const VIEWS={
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
-      ${pushPromptHtml()}
       <div class="foot"><span>アプリの版：${APP_VER}</span><button type="button" class="link" id="verChk">最新か確かめる</button></div>`,
       after(){$("#verChk").onclick=()=>checkVersion(true)}};
   },
