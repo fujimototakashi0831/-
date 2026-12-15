@@ -89,7 +89,7 @@ function tiles(tile){const act=all().filter(o=>!isDone(o));const late=act.filter
   return tile("orders","📦","案件・進捗",act.length?`進行中 ${act.length}件${late?`・超過 ${late}`:""}`:"作業伝票を読み込む",late?"hasnew":"")}
 
 /* ---------- 案件の一覧 ---------- */
-const LS={q:"",f:"進行中"};
+const LS={q:"",f:"進行中",open:new Set()}; // open: 作業項目を開いている案件
 const CHIPS=["進行中","すべて","受付","資材手配","印刷外注","ラミネート加工","製袋加工","内職加工","引き上げ状況","梱包作業","発送","完納"];
 function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
   let dueTxt="納期未定",cls="";if(o.due){const n=daysLeft(o.due);dueTxt="納期 "+md(o.due)+(isDone(o)?"":n<0?`（${-n}日超過）`:n===0?"（今日）":`（あと${n}日）`);if(!isDone(o)&&n<=3)cls="late"}
@@ -102,11 +102,14 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
       det=`<div class="note">${E([m.spec,m.qty,m.supplier].filter(Boolean).join(" / "))}</div>${isRecv(m)&&rv.length?`<div class="o-pg"><i><b style="width:${rt?Math.min(100,Math.round(rs/rt*100)):100}%"></b></i><em>入荷 ${fmt(rs)}${rt?" / "+fmt(rt):""}${E(u)}</em></div>${rv.map(x=>`<div class="note">✓ ${md(x.date)} ${x.qty?fmt(numOf(x.qty))+E(u):""}${x.by?`（確認 ${E(x.by)}）`:"（確認者未入力）"}</div>`).join("")}`:""}${m.eta?`<div class="note${late?" o-late":""}">${isOut(m)?"納品":"入荷"}予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     const lab=m.stock?"自社在庫":isRecv(m)&&!dn&&recvSum(m)>0?"一部入荷":s;
     return `<li class="${dn?"o-pd":now?"o-pn":""}"><span class="o-mk">${dn?"✓":now?"●":""}</span><div><div class="o-ph"><b>${E(m.item)}</b><span class="chip o-st${dn?" ok":s==="未発注"?" ng":""}">${E(lab)}${!proc&&!isLami(m)&&dn&&m.by?" "+E(m.by):""}</span></div>${det}</div></li>`}).join("");
-  const ns=nextShip(o);
-  return `<button type="button" class="o-card" data-oopen="${E(o.id)}"><div class="o-top"><span class="chip o-st${st==="完納"?" ok":""}">${E(st)}</span><span class="o-due ${cls}">${dueTxt}</span></div>
+  const ns=nextShip(o);const op=LS.open.has(o.id);const nd=r.filter(rowDone).length;
+  const sum=r.length?`<div class="o-sumline"><span class="o-now">${c?`今：<b>${E(c.item)}</b>（${E(c.stock?"自社在庫":c.status||(isProc(c)?"未着手":isLami(c)?"未加工":"未発注"))}）`:"すべての作業 完了"}</span><span class="o-cnt">${nd}/${r.length} 完了</span></div>`:"";
+  return `<div class="o-card${op?" open":""}"><button type="button" class="o-head" data-otog="${E(o.id)}" aria-expanded="${op}"><div class="o-top"><span class="chip o-st${st==="完納"?" ok":""}">${E(st)}</span><span class="o-due ${cls}">${dueTxt}</span></div>
     <div class="o-name">${E(o.name||"（物件名なし）")}</div><div class="note">${E(o.customer||"")}${o.qty?" / "+fmt(numOf(o.qty))+"枚":""}${o.staff?" / 担当 "+E(o.staff):""}</div>
-    ${pl?`<ol class="o-plist">${pl}</ol>`:""}
-    <div class="o-ship"><span>荷主</span><b>${E(o.shipper||"後報")}</b><span>送り先</span><b>${E(o.dest||"後報")}</b>${ns?`<span>次の発送</span><b>${md(ns.date)}${ns.qty?" "+fmt(numOf(ns.qty))+"枚":""}</b>`:""}</div></button>`}
+    ${sum}<span class="o-tg">${op?"▲ 作業項目を閉じる":"▼ 作業項目を見る"}</span></button>
+    ${op?`${pl?`<ol class="o-plist">${pl}</ol>`:""}
+    <div class="o-ship"><span>荷主</span><b>${E(o.shipper||"後報")}</b><span>送り先</span><b>${E(o.dest||"後報")}</b>${ns?`<span>次の発送</span><b>${md(ns.date)}${ns.qty?" "+fmt(numOf(ns.qty))+"枚":""}</b>`:""}</div>
+    <button type="button" class="btn o-openb" data-oopen="${E(o.id)}">案件を開く（記録・変更）</button>`:""}</div>`}
 function listHtml(){const qq=LS.q.trim();
   let a=all().filter(o=>LS.f==="すべて"||(LS.f==="進行中"?!isDone(o):stage(o)===LS.f));
   if(qq)a=a.filter(o=>[o.customer,o.name,o.dest,o.shipper,o.memo].join(" ").includes(qq));
@@ -140,7 +143,8 @@ function vOrders(){
     after(){
       q("#oQ").oninput=e=>{LS.q=e.target.value;q("#oList").innerHTML=listHtml()};
       q("#oChips").onclick=e=>{const b=e.target.closest("[data-of]");if(!b)return;LS.f=b.dataset.of;q("#oChips").innerHTML=chipsHtml();q("#oList").innerHTML=listHtml()};
-      q("#oList").onclick=e=>{const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen)};
+      q("#oList").onclick=e=>{const t=e.target.closest("[data-otog]");if(t){const id=t.dataset.otog;LS.open.has(id)?LS.open.delete(id):LS.open.add(id);const y=t.getBoundingClientRect().top;q("#oList").innerHTML=listHtml();const n=[...document.querySelectorAll("[data-otog]")].find(x=>x.dataset.otog===id);if(n)scrollBy(0,n.getBoundingClientRect().top-y);return}
+        const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen)};
       q("#oFile").onchange=e=>{const file=e.target.files[0];e.target.value="";impSlip(file)};
       dropInit();
     }}}
@@ -505,6 +509,10 @@ const css=document.createElement("style");css.textContent=`
 .seg.o-wrap{flex-wrap:wrap;overflow:visible}
 .seg button{min-height:38px}
 .o-card{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;cursor:pointer;width:100%}
+.o-card{cursor:default}.o-head{font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:4px;width:100%;cursor:pointer}
+.o-sumline{display:flex;justify-content:space-between;gap:8px;font-size:13px}.o-now{min-width:0}.o-cnt{color:var(--muted);white-space:nowrap}
+.o-tg{align-self:center;font-size:13px;color:var(--navy);font-weight:700;padding:4px 0 0}
+.o-card.open{border-color:var(--navy)}.o-openb{margin-top:8px}
 .o-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .o-due{font-weight:700;font-size:14px;white-space:nowrap}.o-due.late{color:var(--warn)}
 .o-name{font-weight:800;font-size:17px;line-height:1.35}
