@@ -85,6 +85,13 @@
     await call(API + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests: [{ addSheet: { properties: { title: TAB } } }] }) });
   }
   const range = r => API + "/values/" + encodeURIComponent("'" + TAB + "'!" + r);
+  const PTAB = "写真"; let ptabOk = false;
+  const prange = r => API + "/values/" + encodeURIComponent("'" + PTAB + "'!" + r);
+  async function ensurePTab() { if (ptabOk) return;
+    const meta = await call(API + "?fields=sheets.properties.title");
+    if (!(meta.sheets || []).some(s => s.properties.title === PTAB))
+      await call(API + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests: [{ addSheet: { properties: { title: PTAB } } }] }) });
+    ptabOk = true; }
 
   async function readRows() {
     const v = await call(range("A2:C"));
@@ -183,6 +190,21 @@
     },
     // Send waiting edits now (before telling someone to look at them).
     async flushNow() { clearTimeout(timer); await flush(); },
+    // 写真（届いた品など）。画像は大きいので会社データとは別のタブ「写真」に1枚1行で置く：
+    // A=写真ID, B=案件ID, C=工程名, D=日時, E=入れた人, F以降=画像(JPEGのdata URL)を45,000文字ずつ
+    async photoList() { await ensurePTab(); const v = await call(prange("A2:E"));
+      return (v.values || []).map((r, i) => ({ id: r[0], ord: r[1], item: r[2], at: r[3], by: r[4], row: i + 2 })).filter(x => x.id); },
+    async photoAdd(ord, item, data) { await ensurePTab();
+      const id = "ph:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ch = [];
+      for (let i = 0; i < data.length; i += 45000) ch.push(data.slice(i, i + 45000));
+      await call(prange("A1") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: [[id, ord, item, new Date().toISOString(), this.user || "", ...ch]] }) });
+      return id; },
+    async photoGet(p) { // p = photoList() の1件（row で直接読む。行がずれていたら探し直す）
+      let r = ((await call(prange("A" + p.row + ":AZ" + p.row))).values || [])[0] || [];
+      if (r[0] !== p.id) { const x = (await this.photoList()).find(y => y.id === p.id); if (!x) return ""; r = ((await call(prange("A" + x.row + ":AZ" + x.row))).values || [])[0] || []; }
+      return r.slice(5).join(""); },
+    async photoDel(id) { const x = (await this.photoList()).find(p => p.id === id); if (!x) return;
+      await call(prange("A" + x.row + ":AZ" + x.row) + ":clear", { method: "POST", body: "{}" }); },
     // Debounced: several edits in a row are sent once.
     save(companies, deleted) {
       if (!enabled) return;
