@@ -212,7 +212,6 @@ details .njitem{margin-top:8px}
 .njt{border-collapse:collapse;font-size:13px;min-width:820px;width:100%}.njt th,.njt td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
 .njt th{background:var(--head);font-size:12px;white-space:nowrap;position:sticky;top:0}.njt tr[data-go]{cursor:pointer}.njt tr[data-go]:hover td{background:var(--bg)}
 .njt td:first-child{white-space:nowrap}.njt td:first-child .mini{display:block;margin-top:4px}.njt .nm{font-weight:700;min-width:120px}.njt .wk{min-width:150px}
-.jpt{min-width:980px}.jpt td:nth-child(1),.jpt td:nth-child(7),.jpt td:nth-child(9),.jpt td:nth-child(10){white-space:nowrap}.jpt .mini.jpok{background:var(--c-shi-bg);color:var(--c-shi)}.jpt tr.jpdone td{color:var(--muted)}
 .njt tr.late td:first-child{box-shadow:inset 4px 0 #c0392b}.njt tr.soon td:first-child{box-shadow:inset 4px 0 var(--warn)}
 .faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
 .fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
@@ -264,7 +263,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|jp):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了を見た時刻
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了を見た時刻
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -310,14 +309,6 @@ function njToRoute(x){const pid=njPid(x.place);if(!pid){toast(`取引先一覧�
   const what=[x.item,x.qty].filter(Boolean).join(" ");let st=ROUTE.stops.find(s=>s.pid===pid);
   if(!st){st=withAsks({pid,out:"",back:""});ROUTE.stops.push(st)}
   if(!(st.back||"").includes(what))st.back=[st.back,what].filter(Boolean).join("、");saveRoute();return true}
-// 受注進行表（大阪営業所の「受注商品 進行表.xlsx」と同じ項目）: one row "jp:<time><random>" per order.
-// For now only CEO（藤本さん）sees the tile and screen (藤本さん「とりあえず私が見れるように」).
-const JP_PDF=["未作業","作業済み"],JP_KR=["未校了","校了済み"];
-const JP={month:"",cust:"",pdf:"",kr:"",fin:false};
-const isJp=x=>String(x.id).startsWith("jp:");
-const jpCan=()=>window.TORIHIKI_NAME==="CEO";
-const jpList=()=>MISC.filter(isJp).sort((a,b)=>(a.odate||"9999").localeCompare(b.odate||"9999")||a.at-b.at);
-const jpD=d=>d?`${+d.slice(5,7)}/${+d.slice(8,10)}`:"";
 // 連絡（LINEのような個別メッセージ）: one row "dm:<time><random>" per message and receiver (from/fromEmail/to/toName/at/text).
 // The receiver's own row "dmr:<email>" keeps, per sender, the time read up to (so "既読" shows to the sender, and nobody overwrites anyone).
 const isDm=x=>String(x.id).startsWith("dm:");
@@ -702,14 +693,14 @@ function render(){
   {const v=$("#view");v.onclick=null;v.oninput=null;v.onchange=null}
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
-  document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax"||cur.view==="jp");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
+  document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
   $("#barBtn").textContent=SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`周回 ${n}か所 → 順番と積み荷を決める`;
   if(SENT&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回を変更しています</span></div>`);
   if(BOOK&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${dLabel(BOOK.date)}の周回を予約しています</span><button class="mini" data-bookcancel="1">やめる</button></div>`);
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v72";
+const APP_VER="v73";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -735,7 +726,6 @@ const VIEWS={
         ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
         ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[1]).length;return tile("nai","🧰","内職進捗スケジュール",o.length?`作業中 ${wk}件・随時引き取り ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
         ${ORD.tiles(tile)}
-        ${jpCan()?(()=>{const o=jpList().filter(x=>!x.done);return tile("jp","📋","受注進行表（大阪）",o.length?`進行中 ${o.length}件`:"受注日・校正・校了・出荷")})():""}
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
       </div>
       ${sentHtml()}
@@ -1092,64 +1082,6 @@ const VIEWS={
             x.upd=Date.now();x.updBy=Cloud.user||"";save();render();toast(`「${x.st}」にしました`);return}
           const rb=e.target.closest("[data-njroute]");if(rb){const x=MISC.find(y=>y.id===rb.dataset.njroute);if(x&&njToRoute(x)){toast(`周回に入れました（持って帰る：${x.item}）`);go("route")}return}
         };
-      }};
-  },
-  jp(){
-    if(!jpCan())return {title:"受注進行表",html:`<div class="card"><span class="note">この画面は今は藤本さんだけが見られます。</span></div>`};
-    const all=jpList(),q=normQ(JP.cust);
-    const hit=x=>(!JP.month||(x.odate||"").slice(0,7)===JP.month)&&(!q||normQ(x.cust).includes(q))&&(!JP.pdf||(x.pdf||JP_PDF[0])===JP.pdf)&&(!JP.kr||(x.kr||JP_KR[0])===JP.kr);
-    const rows=all.filter(x=>hit(x)&&(JP.fin||!x.done)),nDone=all.filter(x=>hit(x)&&x.done).length;
-    const sel=(id,lab,opts,v)=>`<label>${lab}<select id="${id}"><option value="">すべて</option>${opts.map(o=>`<option ${v===o?"selected":""}>${o}</option>`).join("")}</select></label>`;
-    return {title:"受注進行表（大阪）",html:`
-      <div class="note">大阪営業所の「受注商品 進行表」と同じ項目です。行を押すと直せます。</div>
-      <div class="card"><strong>検索</strong>
-        <div class="row" style="flex-wrap:wrap"><div class="grow"><label>受注月<input id="jpm" type="month" value="${esc(JP.month)}"></label></div><div class="grow"><label>顧客名（一部でOK）<input id="jpc" value="${esc(JP.cust)}" placeholder="例：西谷"></label></div>
-        <div class="grow">${sel("jpp","PDF校正",JP_PDF,JP.pdf)}</div><div class="grow">${sel("jpk","校了",JP_KR,JP.kr)}</div></div>
-        <label class="chk2"><input type="checkbox" id="jpf" ${JP.fin?"checked":""}><span>完了した受注も表示する（${nDone}件）</span></label></div>
-      <div class="btns"><button class="btn primary" data-go="jpedit">＋ 受注を追加</button></div>
-      ${!rows.length?`<div class="card"><span class="note">${all.length?"条件に合う受注はありません。":"まだ受注はありません。「＋ 受注を追加」から入れてください。"}</span></div>`:`<div class="njtw"><table class="njt jpt"><thead><tr><th>受注日</th><th>顧客名</th><th>商品名</th><th>ロット</th><th>PDF校正</th><th>校了</th><th>印刷予定日</th><th>紐</th><th>製袋予定日</th><th>出荷日</th><th>完了</th></tr></thead><tbody>${rows.map(x=>{const pd=(x.pdf||JP_PDF[0])===JP_PDF[1],kr=(x.kr||JP_KR[0])===JP_KR[1];
-        return `<tr data-go="jpedit" data-arg="${x.id}" class="${x.done?"jpdone":""}"><td>${esc(jpD(x.odate))}</td><td class="nm">${esc(x.cust)}</td><td class="wk">${esc(x.item)}</td><td>${esc(x.lot)}</td><td><button class="mini ${pd?"jpok":""}" data-jpt="pdf" data-id="${x.id}">${pd?JP_PDF[1]:JP_PDF[0]}</button></td><td><button class="mini ${kr?"jpok":""}" data-jpt="kr" data-id="${x.id}">${kr?JP_KR[1]:JP_KR[0]}</button></td><td>${esc(jpD(x.printD))}</td><td>${esc(x.himo)}</td><td>${esc(jpD(x.bagD))}</td><td>${esc(jpD(x.shipD))}</td><td><input type="checkbox" data-jpdone="${x.id}" ${x.done?"checked":""} aria-label="完了"></td></tr>`}).join("")}</tbody></table></div>
-      <span class="note">PDF校正・校了のボタンを押すと切り替わります。完了にチェックすると一覧から外れます（上の「完了した受注も表示する」で見られます）。</span>`}`,
-      after(){
-        const re=()=>{JP.month=$("#jpm").value;JP.cust=$("#jpc").value;JP.pdf=$("#jpp").value;JP.kr=$("#jpk").value;JP.fin=$("#jpf").checked};
-        ["#jpm","#jpp","#jpk","#jpf"].forEach(k=>$(k).onchange=()=>{re();render()});
-        $("#jpc").onchange=()=>{re();render()};
-        $("#view").onclick=e=>{
-          const t=e.target.closest("[data-jpt]");if(t){e.stopPropagation();const x=MISC.find(y=>y.id===t.dataset.id);if(!x)return;const L=t.dataset.jpt==="pdf"?JP_PDF:JP_KR;
-            x[t.dataset.jpt]=(x[t.dataset.jpt]||L[0])===L[0]?L[1]:L[0];x.upd=Date.now();x.updBy=Cloud.user||"";save();render();return}
-          const d=e.target.closest("[data-jpdone]");if(d){e.stopPropagation();const x=MISC.find(y=>y.id===d.dataset.jpdone);if(!x)return;x.done=d.checked;x.upd=Date.now();x.updBy=Cloud.user||"";save();render();toast(d.checked?"完了にしました":"進行中に戻しました");return}
-        };
-      }};
-  },
-  jpedit(arg){
-    const ex=arg&&String(arg).startsWith("jp:")?MISC.find(y=>y.id===arg):null;
-    const x=ex?Object.assign({},ex):{odate:ymd(new Date()),cust:"",item:"",lot:"",pdf:JP_PDF[0],kr:JP_KR[0],printD:"",himo:"",bagD:"",shipD:"",done:false};
-    x.pdf=x.pdf||JP_PDF[0];x.kr=x.kr||JP_KR[0];
-    const fi=(k,lab,ph="",type="text")=>`<label>${lab}<input id="j-${k}" type="${type}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
-    const seg=(k,opts)=>`<div class="seg" id="j-${k}">${opts.map(o=>`<button type="button" aria-pressed="${x[k]===o}" data-k="${o}">${o}</button>`).join("")}</div>`;
-    return {title:ex?"受注を直す":"受注を追加",html:`
-      <form class="card" id="jf">
-        <div class="row"><div class="grow">${fi("odate","受注日","","date")}</div><div class="grow">${fi("lot","ロット","例：3000")}</div></div>
-        ${fi("cust","顧客名","例：西谷印刷")}
-        ${fi("item","商品名","例：手提げ紙袋 M")}
-        <strong>PDF校正</strong>${seg("pdf",JP_PDF)}
-        <strong>校了</strong>${seg("kr",JP_KR)}
-        <div class="row"><div class="grow">${fi("printD","印刷予定日","","date")}</div><div class="grow">${fi("bagD","製袋予定日","","date")}</div></div>
-        <div class="row"><div class="grow">${fi("himo","紐","例：白 PPスピンドル")}</div><div class="grow">${fi("shipD","出荷日","","date")}</div></div>
-        <label class="chk2"><input type="checkbox" id="j-done" ${x.done?"checked":""}><span>完了</span></label>
-        <button class="btn primary xl" type="submit">保存</button>
-        ${ex?`<button class="btn" type="button" id="jdel">この受注を消す</button>`:""}
-      </form>`,
-      after(){
-        const segPick=k=>{$("#j-"+k).onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;x[k]=b.dataset.k;$("#j-"+k).querySelectorAll("[data-k]").forEach(y=>y.setAttribute("aria-pressed",y.dataset.k===x[k]))}};
-        segPick("pdf");segPick("kr");
-        $("#jf").onsubmit=e=>{e.preventDefault();const v={};for(const k of ["odate","cust","item","lot","printD","himo","bagD","shipD"])v[k]=$("#j-"+k).value.trim();
-          if(!v.cust&&!v.item){toast("顧客名か商品名を入れてください");return}
-          const live=ex&&MISC.find(y=>y.id===ex.id);const row=live||{id:"jp:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
-          Object.assign(row,v,{pdf:x.pdf,kr:x.kr,done:$("#j-done").checked,name:"受注："+[v.cust,v.item].filter(Boolean).join(" "),upd:Date.now(),updBy:Cloud.user||""});if(!live)MISC.push(row);
-          save();back();toast("保存しました")};
-        if($("#jdel"))$("#jdel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
-          MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
       }};
   },
   naiedit(arg){
