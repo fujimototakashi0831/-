@@ -115,11 +115,24 @@ function listHtml(){const qq=LS.q.trim();
 function chipsHtml(){const cnt={};all().forEach(o=>{const s=stage(o);cnt[s]=(cnt[s]||0)+1});
   return CHIPS.filter(f=>f==="進行中"||f==="すべて"||cnt[f]).map(f=>`<button type="button" aria-pressed="${f===LS.f}" data-of="${f}">${f}${cnt[f]?" "+cnt[f]:""}</button>`).join("")}
 let IMP=null; // 伝票から読み込んだ下書き
+async function impSlip(file){if(!file)return;
+  if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
+  try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();IMP=o;go("order","imp");toast(o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
+  catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
+/* PC：作業伝票ファイルをドラッグ＆ドロップで読み込む（案件一覧の画面のどこに落としてもよい） */
+let dropOn=false;
+function dropInit(){if(dropOn)return;dropOn=true;let n=0;
+  const box=()=>q(".o-imp");const hasFile=e=>[...(e.dataTransfer?.types||[])].includes("Files");
+  const off=()=>{n=0;box()?.classList.remove("o-over")};
+  addEventListener("dragenter",e=>{if(!box()||!hasFile(e))return;e.preventDefault();n++;box().classList.add("o-over")});
+  addEventListener("dragover",e=>{if(!box()||!hasFile(e))return;e.preventDefault();e.dataTransfer.dropEffect="copy"});
+  addEventListener("dragleave",e=>{if(!box()||!hasFile(e))return;if(--n<=0)off()});
+  addEventListener("drop",e=>{if(!box()||!hasFile(e))return;e.preventDefault();off();impSlip(e.dataTransfer.files[0])})}
 function vOrders(){
   const act=all().filter(o=>!isDone(o));const late=act.filter(o=>o.due&&daysLeft(o.due)<0).length;const wk=act.filter(o=>o.due&&daysLeft(o.due)>=0&&daysLeft(o.due)<=7).length;
   return {title:"案件・進捗",html:`
     <div class="o-sum"><div><b>${act.length}</b><span>進行中</span></div><div><b class="${wk?"o-red":""}">${wk}</b><span>7日以内の納期</span></div><div><b class="${late?"o-red":""}">${late}</b><span>納期超過</span></div></div>
-    <label class="o-imp"><input type="file" id="oFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><span>📄 作業伝票（Excel）を読み込む</span></label>
+    <label class="o-imp"><input type="file" id="oFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><span>📄 作業伝票（Excel）を読み込む</span><small class="o-dnd">またはファイルをここにドラッグ</small></label>
     <button class="btn" data-go="order" data-arg="new">＋ 案件を登録（手で入力）</button>
     <input type="search" id="oQ" placeholder="得意先・物件名・送り先で検索" value="${E(LS.q)}">
     <div class="seg" id="oChips">${chipsHtml()}</div>
@@ -128,9 +141,8 @@ function vOrders(){
       q("#oQ").oninput=e=>{LS.q=e.target.value;q("#oList").innerHTML=listHtml()};
       q("#oChips").onclick=e=>{const b=e.target.closest("[data-of]");if(!b)return;LS.f=b.dataset.of;q("#oChips").innerHTML=chipsHtml();q("#oList").innerHTML=listHtml()};
       q("#oList").onclick=e=>{const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen)};
-      q("#oFile").onchange=async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;
-        try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();IMP=o;go("order","imp");toast(o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
-        catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}};
+      q("#oFile").onchange=e=>{const file=e.target.files[0];e.target.value="";impSlip(file)};
+      dropInit();
     }}}
 
 /* ---------- 案件の入力画面 ---------- */
@@ -485,7 +497,11 @@ const css=document.createElement("style");css.textContent=`
 .o-sum div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
 .o-sum b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}.o-sum span{font-size:12px;color:var(--muted)}
 .o-red,.o-late{color:var(--warn)!important;font-weight:700}
-.o-imp{flex-direction:row;align-items:center;justify-content:center;min-height:50px;border:2px dashed var(--kraft);border-radius:12px;background:var(--kraft-soft);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+.o-imp{flex-direction:row;flex-wrap:wrap;gap:2px 10px;transition:background .15s,border-color .15s;align-items:center;justify-content:center;min-height:50px;border:2px dashed var(--kraft);border-radius:12px;background:var(--kraft-soft);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+.o-dnd{display:none;font-weight:400;font-size:12px;color:var(--muted)}
+@media (hover:hover) and (pointer:fine){.o-dnd{display:inline}}
+.o-imp.o-over{border-color:var(--navy);border-style:solid;background:var(--surface)}
+.o-imp.o-over>*{display:none!important}.o-imp.o-over::after{content:"ここで離すと読み込みます";font-weight:700;color:var(--navy)}
 .seg.o-wrap{flex-wrap:wrap;overflow:visible}
 .seg button{min-height:38px}
 .o-card{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;cursor:pointer;width:100%}
