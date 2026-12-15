@@ -463,6 +463,9 @@ function parseSlip(book){
   if(a){for(let r=rown(a)+1;r<=rown(a)+6;r++){const b=f.C['B'+r];if(b===undefined||isNaN(+b))break;const d=v(f.C['D'+r]);if(d)cols.push(d)}}
   const cn=v(f.right('色数'));const spec=cn+(cols.length?`（${cols.join('・')}）`:'');
   const pi0=o.materials.findIndex(m=>m.item==='紙仕入れ');o.materials.splice(pi0+1,0,{item:'印刷外注',spec,qty:'',supplier:pl,eta:'',status:'未発注'})}
+ // OFJ・OFT（機械貼り）の紐は2000m巻きで買う：1巻きで2100袋分 → 必要巻数＝注文枚数÷2100 の切り上げ（藤本さん指定）
+ const mt=String(f.right('機械タイプ')||f.below('機械タイプ')||'').normalize('NFKC').toUpperCase();const oq=numOf(o.qty);
+ if(/OF[JT]/.test(mt)&&oq)o.materials.filter(m=>m.item==='紐仕入れ').forEach(m=>{m.qty=`2000m × ${Math.ceil(oq/2100)}巻`;m.spec=[m.spec,'（2000m巻・1巻で2100袋）'].join('')});
  const lr=v(f.right('ラミネート加工'));const lt=/マット|MPP/i.test(lr)?'マットPP':/グロス|PP/i.test(lr)?'グロスPP':'';
  const extra=[];if(lt)extra.push({item:'ラミネート加工',spec:lt,qty:v(f.right('ラミネート加工枚数')),supplier:'',eta:'',status:'未加工'});
  extra.push({item:'製袋加工',spec:bagMatch(v(f.right('機械タイプ')||f.below('機械タイプ'))),qty:'',supplier:'',status:'未着手',batches:[]});
