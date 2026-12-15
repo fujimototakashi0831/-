@@ -443,7 +443,7 @@ function parseSlip(book){
    const kind=kindA?nrm(s.cells[kindA]):'資材';const r=kindA?rown(kindA):0;
    const item=kind+'仕入れ';const spec=[v(s.cells['B'+r]),v(s.cells['F'+r])].filter(Boolean).join(' ');
    const cnt=g.right('本数')?[g.right('本数'),'本']:g.right('枚数')?[g.right('枚数'),'枚']:[g.right('数量'),''];
-   const cq=v(cnt[0]);const qty=[v(g.right('長さ')),cq&&/^[\d,，０-９]+$/.test(cq)?cq+cnt[1]:cq].filter(Boolean).join(' × ');
+   const cq=v(cnt[0]);const ln=v(g.right('長さ'));const qty=[/^[0０\s　]*$/.test(ln)?'':ln,cq&&/^[\d,，０-９]+$/.test(cq)?cq+cnt[1]:cq].filter(Boolean).join(' × ');
    const ra=g.find('備考');let eta='';if(ra){const rr=rown(ra);for(const c of ['B','C','D']){eta=toDate(s.cells[c+rr],issued);if(eta)break}}
    // 紙：入ってくる枚数＝発注枚数×切り数（半切・半裁・半才＝2倍、3切＝3倍、全紙＝そのまま）。発注書を先に見て、なければ作業伝票
    let qty2=qty;if(item==='紙仕入れ'){const n=numOf(qty);
@@ -458,6 +458,11 @@ function parseSlip(book){
  // 印刷外注のシートは印刷会社ごとに並んでいる：数量も納期も書いていない会社のシートは入れない
  o.materials=o.materials.filter(m=>m.item!=='印刷外注'||m.qty||m.eta);
  const outs=o.materials.filter(m=>m.item==='印刷外注'),pl=v(f.right('印刷場所'));if(pl&&outs.length===1)outs[0].supplier=pl;
+ // 印刷会社のシートが空欄のひな形だけでも、作業伝票に「印刷場所」が外の会社なら印刷外注を入れる
+ if(pl&&!outs.length&&!/^(なし|無し?|自社|東洋ビジネス|社内|-|ー)$/.test(nrm(pl))){const a=f.find('指定色');const cols=[];
+  if(a){for(let r=rown(a)+1;r<=rown(a)+6;r++){const b=f.C['B'+r];if(b===undefined||isNaN(+b))break;const d=v(f.C['D'+r]);if(d)cols.push(d)}}
+  const cn=v(f.right('色数'));const spec=cn+(cols.length?`（${cols.join('・')}）`:'');
+  const pi0=o.materials.findIndex(m=>m.item==='紙仕入れ');o.materials.splice(pi0+1,0,{item:'印刷外注',spec,qty:'',supplier:pl,eta:'',status:'未発注'})}
  const lr=v(f.right('ラミネート加工'));const lt=/マット|MPP/i.test(lr)?'マットPP':/グロス|PP/i.test(lr)?'グロスPP':'';
  const extra=[];if(lt)extra.push({item:'ラミネート加工',spec:lt,qty:v(f.right('ラミネート加工枚数')),supplier:'',eta:'',status:'未加工'});
  extra.push({item:'製袋加工',spec:bagMatch(v(f.right('機械タイプ')||f.below('機械タイプ'))),qty:'',supplier:'',status:'未着手',batches:[]});
