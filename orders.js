@@ -187,7 +187,30 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
       <div class="o-bsum"><b>入荷 ${fmt(d)}${E(u)}</b>${t?` / ${fmt(t)}${E(u)}${t-d>0?`（残り ${fmt(t-d)}${E(u)}）`:""}`:""}</div>
       <button type="button" class="btn" data-radd>＋ 入荷を記録</button>`:""}`}
   return `<div class="o-mrow${rowDone(m)?" o-rd":""}" data-i="${i}"><div class="o-mh"><input data-k="item" value="${E(m.item)}" list="oNames" aria-label="工程名" class="o-mname"><button type="button" class="mini" data-rm style="color:var(--warn)">削除</button></div>
-    ${body}<div class="o-segst">${segB(sts,st,"data-ms")}</div>${!proc&&!isRecv(m)&&!lami&&!m.stock?whoRow(m,st):""}</div>`}
+    ${body}<div class="o-segst">${segB(sts,st,"data-ms")}</div>${!proc&&!isRecv(m)&&!lami&&!m.stock?whoRow(m,st):""}${!proc&&!lami&&phOn()?`<div class="o-photos"></div>`:""}</div>`}
+/* ---------- 届いた品の写真（名前の書いていない品などを撮っておく）。画像はシートの「写真」タブに1枚1行 ---------- */
+const phDate=a=>a?md(isoD(new Date(a))):"";
+const phOn=()=>!!(window.Cloud&&Cloud.enabled&&Cloud.photoAdd);
+let PH=null,PHORD="";const PHD={}; // PH: 写真の一覧（中身なし）, PHD: 読んだ画像
+function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{PH=l;phPaint()}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
+function phPaint(){document.querySelectorAll("#fMats .o-photos").forEach(el=>{const item=el.closest(".o-mrow").querySelector("[data-k=item]").value;
+  const l=(PH||[]).filter(p=>p.ord===PHORD&&p.item===item);
+  el.innerHTML=`<div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"📷"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
+    <label class="o-phadd"><input type="file" accept="image/*" hidden data-phin>📷 届いた品の写真を入れる</label></div>${PH===null?'<span class="note">写真を読み込み中…</span>':""}`;
+  l.forEach(p=>{if(PHD[p.id]===undefined){PHD[p.id]="";Cloud.photoGet(p).then(d=>{PHD[p.id]=d;const b=document.querySelector(`[data-phv="${p.id}"]`);if(b&&d)b.firstChild.replaceWith(Object.assign(new Image(),{src:d,alt:""}))}).catch(e=>{console.error(e);delete PHD[p.id]})}})})}
+async function phShrink(file){const url=URL.createObjectURL(file);try{const img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=url});
+  const k=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",0.7)}finally{URL.revokeObjectURL(url)}}
+async function phAdd(input){const f=input.files[0];input.value="";if(!f)return;const item=input.closest(".o-mrow").querySelector("[data-k=item]").value;
+  toast("写真を入れています…");try{const d=await phShrink(f);const id=await Cloud.photoAdd(PHORD,item,d);PHD[id]=d;(PH=PH||[]).push({id,ord:PHORD,item,at:new Date().toISOString(),by:Cloud.user||"",row:0});phPaint();toast(`${item}に写真を入れました（全員が見られます）`)}
+  catch(e){console.error(e);toast("写真を入れられませんでした。電波のよい所でもう一度お試しください")}}
+function phView(id){const p=(PH||[]).find(x=>x.id===id);if(!p)return;let d=document.getElementById("oPh");
+  if(!d){d=document.createElement("dialog");d.id="oPh";d.className="o-slip o-phdlg";document.body.appendChild(d);
+    d.addEventListener("click",async e=>{if(e.target===d||e.target.closest("[data-pclose]")){d.close();return}const del=e.target.closest("[data-pdel]");if(!del)return;
+      if(!del.dataset.sure){del.dataset.sure="1";del.textContent="本当に削除する";return}
+      try{await Cloud.photoDel(d._id);PH=PH.filter(x=>x.id!==d._id);delete PHD[d._id];d.close();phPaint();toast("写真を削除しました")}catch(err){console.error(err);toast("削除できませんでした")}})}
+  d._id=id;d.innerHTML=`<div class="o-sh"><b>${E(p.item)}の写真　${phDate(p.at)} ${E(p.by||"")}</b><span><button type="button" class="btn" data-pdel>削除</button> <button type="button" class="btn" data-pclose>閉じる</button></span></div><div class="o-phbig">${PHD[id]?`<img src="${PHD[id]}" alt="${E(p.item)}の写真">`:"読み込み中…"}</div>`;
+  d.showModal();if(!PHD[id])Cloud.photoGet(p).then(x=>{PHD[id]=x;if(d._id===id&&d.open)d.querySelector(".o-phbig").innerHTML=x?`<img src="${x}" alt="">`:"写真が見つかりません"})}
 // 人のボタンは1組：発注済みで1回押す＝発注した人、入荷を確認したらその人がもう一度押す＝入荷済み
 function whoTxt(m,st){const io=isOut(m)?"納品":"入荷";
   return st==="入荷済み"?`${io}を確認した人${m.orderBy?`<span class="note">（発注 ${E(m.orderBy)}）</span>`:""}`:st==="発注済み"&&m.orderBy?`発注 ${E(m.orderBy)}<span class="note">　${io}を確認したらその人が押す</span>`:`発注した人<span class="note">　押すと発注済みになります</span>`}
@@ -239,11 +262,13 @@ function vOrder(arg){
           if(isRecv(m)){m.recv=[...r.querySelectorAll(".o-rl")].map(l=>({date:l.querySelector("[data-r=date]").value,qty:l.querySelector("[data-r=qty]").value.trim(),by:l.querySelector("[data-r=by]").value}));const t=recvTarget(m,cur()),d=recvSum(m);if(t&&d>=t)m.status="入荷済み";else if(d>0&&m.status==="未発注")m.status="発注済み"}
           else{if(m.status!=="入荷済み")m.by="";if(m.status==="未発注"||!m.orderBy)m.orderBy=undefined}}
         return m});
-      const redraw=ms=>{ms.sort((a,b)=>rank(a)-rank(b));q("#fMats").innerHTML=ms.map((m,i)=>matRow(m,i,cur())).join("");
+      const redraw=ms=>{ms.sort((a,b)=>rank(a)-rank(b));q("#fMats").innerHTML=ms.map((m,i)=>matRow(m,i,cur())).join("");phPaint();
         const have=ms.map(m=>m.item);q("#fAdd").innerHTML=FLOW.filter(x=>!have.includes(x)).concat(["その他"]).map(x=>`<button type="button" data-oadd="${x}">＋ ${x}</button>`).join("")};
       const refresh=el=>{const i=+el.dataset.i;const ms=readMats();const tmp=document.createElement("div");tmp.innerHTML=matRow(ms[i],i,cur());
         for(const c of [".o-bsum",".o-pack"]){const n=tmp.querySelector(c),x=el.querySelector(c);if(n&&x)x.innerHTML=n.innerHTML}
         const st=ms[i].status;el.querySelectorAll("[data-ms]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ms===st));el.classList.toggle("o-rd",["入荷済み","完了","加工済み"].includes(st))};
+      PHORD=o.id;if(phOn()){q("#fMats").addEventListener("change",e=>{if(e.target.matches("[data-phin]"))phAdd(e.target)});
+        q("#fMats").addEventListener("click",e=>{const b=e.target.closest("[data-phv]");if(b)phView(b.dataset.phv)});phLoad()}
       redraw(o.materials);
       q("#fAdd").onclick=e=>{const b=e.target.closest("[data-oadd]");if(!b)return;const ms=readMats();const n=b.dataset.oadd==="その他"?"":b.dataset.oadd;
         const m={item:n,status:PROC.includes(n)?"未着手":n==="ラミネート加工"?"未加工":"未発注"};if(SUPDEF[n])m.supplier=SUPDEF[n];if(n==="ラミネート加工")m.spec="グロスPP";if(PROC.includes(n))m.batches=[];ms.push(m);redraw(ms);
@@ -519,6 +544,11 @@ const css=document.createElement("style");css.textContent=`
 @media (hover:hover) and (pointer:fine){.o-dnd{display:inline}}
 .o-imp.o-over{border-color:var(--navy);border-style:solid;background:var(--surface)}
 .o-imp.o-over>*{display:none!important}.o-imp.o-over::after{content:"ここで離すと読み込みます";font-weight:700;color:var(--navy)}
+.o-photos{margin-top:8px}.o-phl{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.o-pht{font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:88px;min-height:88px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);cursor:pointer;font-size:22px}
+.o-pht img{width:78px;height:62px;object-fit:cover;border-radius:6px}.o-pht small{font-size:11px;color:var(--muted)}
+.o-phadd{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:2px dashed var(--line);border-radius:10px;color:var(--navy);font-weight:700;font-size:14px;cursor:pointer;flex:1 1 200px}
+.o-phbig{text-align:center}.o-phbig img{max-width:100%;max-height:75vh;border-radius:8px}
 .seg.o-wrap{flex-wrap:wrap;overflow:visible}
 .seg button{min-height:38px}
 .o-card{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;cursor:pointer;width:100%}
