@@ -101,7 +101,7 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
     else{const late=m.eta&&!dn&&m.eta<TODAY();const rv=m.recv||[];const rt=recvTarget(m,o),rs=recvSum(m),u=unitOf(m);
       det=`<div class="note">${E([m.spec,m.qty,m.supplier].filter(Boolean).join(" / "))}</div>${isRecv(m)&&rv.length?`<div class="o-pg"><i><b style="width:${rt?Math.min(100,Math.round(rs/rt*100)):100}%"></b></i><em>入荷 ${fmt(rs)}${rt?" / "+fmt(rt):""}${E(u)}</em></div>${rv.map(x=>`<div class="note">✓ ${md(x.date)} ${x.qty?fmt(numOf(x.qty))+E(u):""}${x.by?`（確認 ${E(x.by)}）`:"（確認者未入力）"}</div>`).join("")}`:""}${m.eta?`<div class="note${late?" o-late":""}">${isOut(m)?"納品":"入荷"}予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     const lab=m.stock?"自社在庫":isRecv(m)&&!dn&&recvSum(m)>0?"一部入荷":s;
-    return `<li class="${dn?"o-pd":now?"o-pn":""}"><span class="o-mk">${dn?"✓":now?"●":""}</span><div><div class="o-ph"><b>${E(m.item)}</b><span class="chip o-st${dn?" ok":s==="未発注"?" ng":""}">${E(lab)}${!proc&&!isLami(m)&&dn&&m.by?" "+E(m.by):""}</span></div>${det}</div></li>`}).join("");
+    return `<li class="${dn?"o-pd":now?"o-pn":""}"><span class="o-mk">${dn?"✓":now?"●":""}</span><div><div class="o-ph"><b>${E(m.item)}</b><span class="chip o-st${dn?" ok":s==="未発注"?" ng":""}">${E(lab)}${!proc&&!isLami(m)?(dn&&m.by?" "+E(m.by):s==="発注済み"&&m.orderBy?" "+E(m.orderBy):""):""}</span></div>${det}</div></li>`}).join("");
   const ns=nextShip(o);const op=LS.open.has(o.id);const nd=r.filter(rowDone).length;
   const sum=r.length?`<div class="o-sumline"><span class="o-now">${c?`今：<b>${E(c.item)}</b>（${E(c.stock?"自社在庫":c.status||(isProc(c)?"未着手":isLami(c)?"未加工":"未発注"))}）`:"すべての作業 完了"}</span><span class="o-cnt">${nd}/${r.length} 完了</span></div>`:"";
   return `<div class="o-card${op?" open":""}"><button type="button" class="o-head" data-otog="${E(o.id)}" aria-expanded="${op}"><div class="o-top"><span class="chip o-st${st==="完納"?" ok":""}">${E(st)}</span><span class="o-due ${cls}">${dueTxt}</span></div>
@@ -187,7 +187,12 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
       <div class="o-bsum"><b>入荷 ${fmt(d)}${E(u)}</b>${t?` / ${fmt(t)}${E(u)}${t-d>0?`（残り ${fmt(t-d)}${E(u)}）`:""}`:""}</div>
       <button type="button" class="btn" data-radd>＋ 入荷を記録</button>`:""}`}
   return `<div class="o-mrow${rowDone(m)?" o-rd":""}" data-i="${i}"><div class="o-mh"><input data-k="item" value="${E(m.item)}" list="oNames" aria-label="工程名" class="o-mname"><button type="button" class="mini" data-rm style="color:var(--warn)">削除</button></div>
-    ${body}<div class="o-segst">${segB(sts,st,"data-ms")}</div>${!proc&&!isRecv(m)&&!lami&&!m.stock?`<label>${isOut(m)?"納品":"入荷"}の確認者（押すと入荷済みになります）</label>${iniB(m.by,"data-by")}`:""}</div>`}
+    ${body}<div class="o-segst">${segB(sts,st,"data-ms")}</div>${!proc&&!isRecv(m)&&!lami&&!m.stock?whoRow(m,st):""}</div>`}
+// 人のボタンは1組：発注済みで1回押す＝発注した人、入荷を確認したらその人がもう一度押す＝入荷済み
+function whoTxt(m,st){const io=isOut(m)?"納品":"入荷";
+  return st==="入荷済み"?`${io}を確認した人${m.orderBy?`<span class="note">（発注 ${E(m.orderBy)}）</span>`:""}`:st==="発注済み"&&m.orderBy?`発注 ${E(m.orderBy)}<span class="note">　${io}を確認したらその人が押す</span>`:`発注した人<span class="note">　押すと発注済みになります</span>`}
+function whoRow(m,st){const cur=st==="入荷済み"?m.by:"";
+  return `<input type="hidden" data-k="orderBy" value="${E(st==="未発注"?"":m.orderBy||"")}"><input type="hidden" data-k="by" value="${E(st==="入荷済み"?m.by||"":"")}"><label class="o-whol">${whoTxt(m,st)}</label>${iniB(cur,"data-by")}`}
 function vOrder(arg){
   const src=arg==="imp"?IMP:arg==="new"?null:all().find(x=>x.id===arg);
   if(arg!=="new"&&arg!=="imp"&&!src)return {title:"案件",html:'<div class="empty">この案件は見つかりません（消された可能性があります）</div>'};
@@ -220,6 +225,10 @@ function vOrder(arg){
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fSideW"))fitSide();
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
+      const setSt=(r,st)=>{r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms===st));r.classList.toggle("o-rd",st==="入荷済み");
+        const ob=r.querySelector("[data-k=orderBy]").value,bb=r.querySelector("[data-k=by]").value;
+        r.querySelector(".o-whol").innerHTML=whoTxt({item:r.querySelector("[data-k=item]").value,orderBy:ob},st);
+        r.querySelectorAll("[data-by]").forEach(x=>x.setAttribute("aria-pressed",st==="入荷済み"&&x.dataset.by===bb))};
       const readMats=()=>[...document.querySelectorAll("#fMats .o-mrow")].map(r=>{const m={};r.querySelectorAll("[data-k]").forEach(i=>m[i.dataset.k]=i.value.trim());
         m.status=pressed(r,"data-ms")?.dataset.ms;
         if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked,...(l.querySelector("[data-bby]")?{by:[...l.querySelectorAll('[data-bby][aria-pressed="true"]')].map(x=>x.dataset.bby).join("・")}:{})}));
@@ -228,7 +237,7 @@ function vOrder(arg){
         else{if(!BST.includes(m.status))m.status="未発注";
           if(STOCK.includes(m.item)){m.stock=r.querySelector('[data-stock][aria-pressed="true"]')?true:undefined;if(m.stock){m.status="入荷済み";return m}}
           if(isRecv(m)){m.recv=[...r.querySelectorAll(".o-rl")].map(l=>({date:l.querySelector("[data-r=date]").value,qty:l.querySelector("[data-r=qty]").value.trim(),by:l.querySelector("[data-r=by]").value}));const t=recvTarget(m,cur()),d=recvSum(m);if(t&&d>=t)m.status="入荷済み";else if(d>0&&m.status==="未発注")m.status="発注済み"}
-          else m.by=pressed(r,"data-by")?.dataset.by||""}
+          else{if(m.status!=="入荷済み")m.by="";if(m.status==="未発注"||!m.orderBy)m.orderBy=undefined}}
         return m});
       const redraw=ms=>{ms.sort((a,b)=>rank(a)-rank(b));q("#fMats").innerHTML=ms.map((m,i)=>matRow(m,i,cur())).join("");
         const have=ms.map(m=>m.item);q("#fAdd").innerHTML=FLOW.filter(x=>!have.includes(x)).concat(["その他"]).map(x=>`<button type="button" data-oadd="${x}">＋ ${x}</button>`).join("")};
@@ -250,11 +259,15 @@ function vOrder(arg){
         const so=e.target.closest("[data-supopt]");if(so){const inp=r.querySelector("[data-k=supplier]");const other=so.dataset.supopt==="その他";
           r.querySelectorAll("[data-supopt]").forEach(x=>x.setAttribute("aria-pressed",x===so));inp.hidden=!other;inp.value=other?(SUPOPTS[r.querySelector("[data-k=item]").value]||[]).includes(inp.value)?"":inp.value:so.dataset.supopt;if(other)inp.focus();return}
         const ob=e.target.closest("[data-opt]");if(ob){const on=ob.getAttribute("aria-pressed")!=="true";r.querySelector("[data-k=spec]").value=on?ob.dataset.opt:"";r.querySelectorAll("[data-opt]").forEach(x=>x.setAttribute("aria-pressed",on&&x===ob));return}
-        const ib=e.target.closest("[data-by]");if(ib){const on=ib.getAttribute("aria-pressed")!=="true";r.querySelectorAll("[data-by]").forEach(x=>x.setAttribute("aria-pressed",on&&x===ib));
-          if(on){r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms==="入荷済み"));r.classList.add("o-rd")}return}
+        const ib=e.target.closest("[data-by]");if(ib){const who=ib.dataset.by,ob=r.querySelector("[data-k=orderBy]"),bb=r.querySelector("[data-k=by]");let st=pressed(r,"data-ms")?.dataset.ms||"未発注";
+          if(st==="入荷済み"){if(bb.value===who){bb.value="";st="発注済み"}else bb.value=who}   // 同じ人をもう一度＝入荷済みを取り消し
+          else if(st==="発注済み"&&ob.value){bb.value=who;st="入荷済み"}
+          else{ob.value=who;st="発注済み"}
+          setSt(r,st);return}
         if(e.target.closest("[data-stock]")){const sb2=e.target.closest("[data-stock]");sb2.setAttribute("aria-pressed",sb2.getAttribute("aria-pressed")!=="true");const ms=readMats();
           if(!ms[i].stock&&ms[i].status==="入荷済み")ms[i].status="未発注";redraw(ms);return}
-        const sm=e.target.closest("[data-ms]");if(sm){r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x===sm));r.classList.toggle("o-rd",["入荷済み","完了","加工済み"].includes(sm.dataset.ms));return}
+        const sm=e.target.closest("[data-ms]");if(sm){if(r.querySelector("[data-k=orderBy]")){const ob=r.querySelector("[data-k=orderBy]"),bb=r.querySelector("[data-k=by]");if(sm.dataset.ms!=="入荷済み")bb.value="";if(sm.dataset.ms==="未発注")ob.value="";setSt(r,sm.dataset.ms);return}
+          r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x===sm));r.classList.toggle("o-rd",["入荷済み","完了","加工済み"].includes(sm.dataset.ms));return}
         if(e.target.closest("[data-rm]")){const ms=readMats();ms.splice(i,1);redraw(ms);return}
         if(e.target.closest("[data-badd]")){const ms=readMats();const m=ms[i];
           m.batches.push({date:"",qty:"",done:false});redraw(ms);
