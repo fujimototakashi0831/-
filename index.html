@@ -722,7 +722,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v86";
+const APP_VER="v87";
 // 届いた周回の中身（受け取った人がお知らせを押すとここが開く）
 function openRouteMsg(){const m=inbox();if(m.length)stack=[{view:"home"},{view:"rmsg",arg:m[0].id}];else stack=[{view:"home"},{view:"today"}];render();window.scrollTo(0,0)}
 const VIEWS={

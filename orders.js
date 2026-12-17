@@ -198,7 +198,7 @@ function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{PH=l.filter(p=>p.
 function phPaint(){document.querySelectorAll("#oPhotos").forEach(el=>{
   const l=PH||[];
   el.innerHTML=`<div class="o-phh"><b>📷 届いた品の写真</b><span class="note">何の品か分からない時に。確認したら削除</span></div><div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"<span>📷</span>"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
-    <label class="o-phadd"><input type="file" accept="image/*" hidden data-phin>＋<small>写真を入れる</small></label></div>${PH===null?'<span class="note">写真を読み込み中…</span>':""}`;
+    <label class="o-phadd"><input type="file" accept="image/*" capture="environment" hidden data-phin>📷<small>撮って保存</small></label></div><label class="o-phalb"><input type="file" accept="image/*" hidden data-phin>アルバムから選ぶ</label>${PH===null?'<span class="note">写真を読み込み中…</span>':""}`;
   l.forEach(p=>{if(PHD[p.id]===undefined){PHD[p.id]="";Cloud.photoGet(p).then(d=>{PHD[p.id]=d;const b=document.querySelector(`[data-phv="${p.id}"]`);if(b&&d)b.firstElementChild.replaceWith(Object.assign(new Image(),{src:d,alt:""}))}).catch(e=>{console.error(e);delete PHD[p.id]})}})})}
 async function phShrink(file){const url=URL.createObjectURL(file);try{const img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=url});
   const k=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
@@ -620,7 +620,7 @@ const css=document.createElement("style");css.textContent=`
 .o-photos{display:flex;flex-direction:column;gap:6px}.o-phh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.o-phl{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
 .o-pht{font:inherit;display:flex;flex-direction:column;align-items:center;gap:1px;width:20mm;padding:0;border:0;background:none;color:var(--ink);cursor:pointer;font-size:20px}
 .o-pht img,.o-pht>span{width:20mm;height:20mm;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;background:var(--surface)}.o-pht small{font-size:10px;color:var(--muted);white-space:nowrap}
-.o-phadd{display:flex;flex-direction:column;align-items:center;justify-content:center;width:20mm;height:20mm;border:2px dashed var(--line);border-radius:6px;color:var(--navy);font-weight:700;font-size:22px;line-height:1;cursor:pointer}.o-phadd small{font-size:9px;margin-top:3px}
+.o-phadd{display:flex;flex-direction:column;align-items:center;justify-content:center;width:20mm;height:20mm;border:2px dashed var(--line);border-radius:6px;color:var(--navy);font-weight:700;font-size:22px;line-height:1;cursor:pointer}.o-phadd small{font-size:9px;margin-top:3px}.o-phalb{font-size:12px;color:var(--navy);text-decoration:underline;cursor:pointer;align-self:flex-start}
 .o-phbig{text-align:center}.o-phbig img{max-width:100%;max-height:75vh;border-radius:8px}
 .seg.o-wrap{flex-wrap:wrap;overflow:visible}
 .seg button{min-height:38px}
