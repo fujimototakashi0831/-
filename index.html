@@ -700,6 +700,7 @@ document.addEventListener("click",e=>{
   const sdl=e.target.closest("[data-sdel]"); if(sdl){if(!sdl.dataset.ok){sdl.dataset.ok="1";sdl.textContent="もう一度押すと消します";return}const id=sdl.dataset.sdel,dt=(SCHED.find(y=>y.id===id)||{}).date;SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id);save();render();toast("予約を消しました");syncDaySent(dt);return}
   const dc=e.target.closest("[data-daycancel]"); if(dc){if(!dc.dataset.ok){dc.dataset.ok="1";dc.textContent="この日の予約をすべて取り消します。もう一度押してください";return}const t=dc.dataset.daycancel;const n=schedOn(t).length;schedOn(t).forEach(x=>{SCHED=SCHED.filter(y=>y.id!==x.id);markDeleted(x.id)});save();render();syncDaySent(t);toast(`${dLabel(t)}の予約（${n}か所）を取り消しました`);return}
   const mo=e.target.closest("[data-msgok]"); if(mo){const x=MISC.find(y=>y.id===mo.dataset.msgok);if(x){setAck(x,{read:true,readAt:Date.now(),rev:x.rev||0});save();setBadge();render()}return}
+  const cd=e.target.closest("[data-calday]"); if(cd){cal.sel=cd.dataset.calday;cal.ym=cal.sel.slice(0,7);go("cal");return}
   const po=e.target.closest("[data-pushon]"); if(po){pushOn();return}
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
 });
@@ -722,11 +723,38 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v87";
+const APP_VER="v88";
+// みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
+function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
+  MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
+  SCHED.filter(x=>x.date>=t&&!x.done).forEach(x=>{const g=(by[x.date]=by[x.date]||{sent:[],sched:[]});g.sched.push(x)});
+  Object.values(by).forEach(g=>{g.sched.sort(sSort);if(g.sent.some(x=>x.fromDay||x.date!==ymd(new Date(x.at))))g.sched=[]});
+  return Object.keys(by).sort().map(d=>({date:d,...by[d]}))}
+// 届いた周回を回っている人の進み具合（完了の数）を自分の既読行 ack: に入れて、みんなの周回に出す
+function syncProg(){if(!ROUTE.msgId||!(window.Cloud&&Cloud.enabled))return;const x=MISC.find(y=>y.id===ROUTE.msgId);if(!x||x.to!==myEmail())return;setAck(x,{prog:ROUTE.stops.filter(s=>s.done).length});save()}
+const progOf=x=>{const a=ackOf(x);return a.prog!=null?a.prog:null};
 // 届いた周回の中身（受け取った人がお知らせを押すとここが開く）
 function openRouteMsg(){const m=inbox();if(m.length)stack=[{view:"home"},{view:"rmsg",arg:m[0].id}];else stack=[{view:"home"},{view:"today"}];render();window.scrollTo(0,0)}
 const VIEWS={
-  rmsg(id){const x=MISC.find(y=>y.id===id);if(!x)return {title:"届いた周回",html:`<div class="empty">この周回は見つかりません（取り消された可能性があります）。</div><button class="btn" data-go="today">今日の周回へ</button>`};
+  allr(){const days=allRoutes(),t=ymd(new Date());
+    const nm=st=>{const n=(st||[]).map(s=>(SP(s)||{}).name).filter(Boolean);return esc(n.slice(0,5).join(" → "))+(n.length>5?" ほか":"")};
+    return {title:"みんなの周回",html:`<span class="note">送った周回と予定を、メンバー全員が見られます。押すと中身（行き先・積み荷・時間）が出ます。</span>
+      ${days.length?days.map(g=>`<h2 class="step">${g.date===t?"今日 ":g.date===addDays(t,1)?"明日 ":""}${dLabel(g.date)}</h2>
+        ${g.sent.map(x=>{const st=x.stops||[],pg=progOf(x),a=ackOf(x);return `<button type="button" class="card open" data-go="rmsg" data-arg="${x.id}" style="text-align:left;width:100%">
+          <div class="row"><strong class="grow" style="font-size:18px">🚚 ${esc(x.toName||memberName(x.to))}さん</strong>${x.rev?'<span class="chip" style="color:var(--navy);border:1px solid var(--navy)">変更あり</span>':""}${pg!=null?`<span class="chip" style="color:var(--ok,#2e7d32);border:1px solid currentColor">完了 ${pg} / ${st.length}</span>`:a.read?'<span class="chip" style="color:var(--ok,#2e7d32);border:1px solid currentColor">確認済み</span>':'<span class="chip" style="color:var(--muted,#777);border:1px solid currentColor">未確認</span>'}</div>
+          <div class="sub">${x.start?"出発 "+esc(x.start)+"　":""}${st.length}か所：${nm(st)}</div><div class="note">${esc(x.from||"")}さんが ${hhmm(x.changedAt||x.at)} に送信</div></button>`}).join("")}
+        ${g.sched.length?`<div class="card"><div class="row"><strong class="grow">📅 予定（まだ送っていない）</strong><button class="mini" data-calday="${g.date}">開く</button></div>${g.sched.map((x,i)=>`<div class="sub">${i+1}. ${esc(sPlace(x).name)}${x.who?"（"+esc(x.who)+"）":""}</div>`).join("")}</div>`:""}`).join("")
+      :`<div class="empty">今日から先の周回・予定はまだありません。</div>`}`}},
+  rmsg(id){const x0=MISC.find(y=>y.id===id);if(x0&&x0.to!==myEmail())return VIEWS.rview(x0);return VIEWS.rmsg0(id)},
+  rview(x){const st=x.stops||[],pg=progOf(x);
+    return {title:"みんなの周回",html:`<div class="card"><span class="eyebrow">${esc(x.from||"")}さん → ${esc(x.toName||memberName(x.to))}さん</span>
+      <strong style="font-size:20px">${x.date&&x.date!==ymd(new Date())?dLabel(x.date)+"の周回":"今日の周回"}（${st.length}か所）</strong>
+      <div class="note">${x.start?"出発 "+esc(x.start)+"　":""}${pg!=null?`完了 ${pg} / ${st.length}`:ackOf(x).read?"確認済み":"まだ確認していません"}</div></div>
+      ${st.map((s,i)=>{const p=SP(s)||{name:"（不明な場所）"};return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:6px">
+        <div class="row"><strong class="grow">${esc(p.name)}</strong>${tmChip(s.tm)}</div>${p.address?`<span class="note">${esc(p.address)}</span>`:""}
+        ${s.out?`<div>持っていく ${esc(s.out)}</div>`:""}${s.back?`<div>持って帰る ${esc(s.back)}</div>`:""}</div></div>`}).join("")}
+      ${x.fromEmail===myEmail()?`<div class="btns"><button class="btn" data-sentedit="${x.id}">変更する</button><button class="btn" data-sentcancel="${x.id}">中止する</button></div>`:""}`}},
+  rmsg0(id){const x=MISC.find(y=>y.id===id);if(!x)return {title:"届いた周回",html:`<div class="empty">この周回は見つかりません（取り消された可能性があります）。</div><button class="btn" data-go="today">今日の周回へ</button>`};
     const st=x.stops||[],k=msgState(x),mine=ROUTE.msgId===x.id;
     const stat=x.cancelled?'<span class="chip" style="background:var(--warn);color:#fff">中止</span>':x.rev?'<span class="chip" style="background:var(--navy);color:#fff">変更あり</span>':"";
     return {title:"届いた周回",html:`<div class="card now"><span class="eyebrow">${esc(x.from||"")}さんから　${x.at?hhmm(x.changedAt||x.at)+" ":""}</span>
@@ -762,6 +790,7 @@ const VIEWS={
         ${tile("cal","📅","予定・予約",todayS||tomS?`今日 ${todayS}件・明日 ${tomS}件`:"カレンダーで予約")}
         ${tile("list","🏢","取引先一覧",`${DB.length}社`)}
         ${tile("route","🧭","周回を組む・送る",stops.length?`${stops.length}か所`:"")}
+        ${window.Cloud&&Cloud.enabled?(()=>{const g=allRoutes(),t=ymd(new Date()),td=g.find(x=>x.date===t);return tile("allr","👥","みんなの周回",td&&td.sent.length?`今日 ${td.sent.map(x=>esc(x.toName||"")).join("・")}`:g.length?`${dLabel(g[0].date)}から`:"誰がどこを回るか")})():""}
         ${tile("spot","📍","一覧にない場所","スポットへ行く")}
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
         ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
@@ -793,7 +822,7 @@ const VIEWS={
       <button class="btn primary xl" data-go="list">行き先を選ぶ</button></div>
       <button class="btn" data-go="list">取引先一覧を見る</button>
       <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）へ行く</button>
-      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>
+      ${window.Cloud&&Cloud.enabled?`<button class="btn" data-go="allr">👥 みんなの周回を見る</button>`:""}<button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>
       ${pushPromptHtml()}`};
     const doneN=stops.filter(s=>s.done).length, next=stops.findIndex(s=>!s.done);
     const loadRows=(s,i)=>[["out","持っていく（降ろす）"],["back","持って帰る（積む）"]].filter(([k])=>s[k]).map(([k,lab])=>{const ok=!!s[k+"Ok"];return `<label class="chk${ok?" ok":""}"><input type="checkbox" data-chk="${i}" data-k="${k}" ${ok?"checked":""}><span><span class="lab">${lab}</span>${esc(s[k])}</span></label>`}).join("");
@@ -826,16 +855,16 @@ const VIEWS={
       ${cards}
       <div class="btns"><button class="btn" data-go="route">順番・積み荷を変える</button><button class="btn" data-go="list">取引先一覧</button></div>
       <button class="btn spotbtn" data-go="spot">＋ 一覧にない場所（スポット）を足す</button>
-      <button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>
+      ${window.Cloud&&Cloud.enabled?`<button class="btn" data-go="allr">👥 みんなの周回を見る</button>`:""}<button class="btn" data-go="work">会社カレンダー（出勤日・休日）</button>
       ${pushPromptHtml()}`,
       after(){
         $("#view").onclick=e=>{
           const d=e.target.closest("[data-done]"); if(d){const s=ROUTE.stops[+d.dataset.done];s.done=true;s.doneAt=Date.now();
             const p=!s.tmp&&P(s.pid);const carried=asksOf(p).filter(a=>(s.out||"").includes(a.text)&&a.at<(s.addedAt||s.doneAt));const gone=carried.length?dropAsks(p.id,carried.map(a=>a.id)):[];if(gone.length)s.askGone=gone;
-            saveRoute();render();window.scrollTo(0,0);toast(gone.length?"完了にしました（頼まれものメモを消しました）":"完了にしました");return}
+            saveRoute();syncProg();render();window.scrollTo(0,0);toast(gone.length?"完了にしました（頼まれものメモを消しました）":"完了にしました");return}
           const u=e.target.closest("[data-undo]"); if(u){const s=ROUTE.stops[+u.dataset.undo];s.done=false;delete s.doneAt;
             if(s.askGone){const p=P(s.pid);if(p){const have=asksOf(p).map(a=>a.id);p.asks=[...asksOf(p),...s.askGone.filter(a=>!have.includes(a.id))];save()}delete s.askGone}
-            saveRoute();render();return}
+            saveRoute();syncProg();render();return}
         };
         document.querySelectorAll("[data-chk]").forEach(el=>el.onchange=()=>{ROUTE.stops[+el.dataset.chk][el.dataset.k+"Ok"]=el.checked;saveRoute();el.closest(".chk").classList.toggle("ok",el.checked)});
         if(allDone){$("#rep").onclick=()=>copy(report(),"完了報告を");$("#fin").onclick=()=>$("#finConfirm").hidden=false;
