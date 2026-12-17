@@ -250,7 +250,7 @@ function vOrder(arg){
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fSlipFile"))q("#fSlipFile").onchange=e=>{const f=e.target.files[0];e.target.value="";reSlip(o.id,f)};
-      if(q("#fSideW")){fitSide();slipImgs(q("#fSideW"))}if(!isNew)slipUpload(o.id);
+      if(q("#fSideW")){fitSide();slipPlace(q("#fSideW"));slipImgs(q("#fSideW"))}if(!isNew)slipUpload(o.id);
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const setSt=(r,st)=>{r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms===st));r.classList.toggle("o-rd",st==="入荷済み");
         const ob=r.querySelector("[data-k=orderBy]").value,bb=r.querySelector("[data-k=by]").value;
@@ -336,7 +336,8 @@ function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr
     html+=`<td${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:""} style="${bd(b)}${x[2]==="c"?"text-align:center;":x[2]==="r"?"text-align:right;":""}${x[3]?"font-weight:700;":""}${x[4]?`font-size:${(x[4]/11).toFixed(2)}em;`:""}">${E(x[0]).replace(/\n/g,"<br>")}</td>`}html+="</tr>"}
   const pct=(a,b)=>(a/b*100).toFixed(2)+"%";
   html+="</table>"+(g.img||[]).map(i=>{const st=`left:${pct(i.x,tw)};top:${pct(i.y,th)};width:${pct(i.w,tw)};height:${pct(i.h,th)}`;
-    return SLI[i.s]?`<img class="o-sim" alt="製品の写真" src="${SLI[i.s]}" style="${st}">`:`<span class="o-sim o-simph" data-sid="${E(i.s)}" style="${st}">${i.s.startsWith("tmp:")?"📷 写真を送っています。少し待って開き直してください":"📷 写真を読み込み中…"}</span>`}).join("");
+    const yy=`data-y="${i.y}" data-h="${i.h}"`;
+    return SLI[i.s]?`<img class="o-sim" alt="製品の写真" ${yy} src="${SLI[i.s]}" style="${st}">`:`<span class="o-sim o-simph" ${yy} data-sid="${E(i.s)}" style="${st}">${i.s.startsWith("tmp:")?"📷 写真を送っています。少し待って開き直してください":"📷 写真を読み込み中…"}</span>`}).join("");
   return html+"</div>"}
 // 登録済みの案件に作業伝票（表と写真）だけ入れ直す。ほかの項目は変えない
 async function reSlip(id,file){if(!file)return;if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
@@ -344,6 +345,11 @@ async function reSlip(id,file){if(!file)return;if(!/\.xlsx$/i.test(file.name)){t
     const cur=all().find(x=>x.id===id);if(!cur){toast("この案件が見つかりません");return}const old=cur.slipGrid;cur.slipGrid=n.slipGrid;cur.updated=Date.now();cur.updatedBy=who();save();render();
     toast(n.slipGrid.img?`作業伝票を入れ直しました（写真${n.slipGrid.img.length}枚）`:"作業伝票を入れ直しました");await slipUpload(id);slipPhDel(old)}
   catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
+// 写真の縦の位置は、表示された行の位置に合わせる（文字が折り返して行が高くなっても枠からずれないように）
+function slipPlace(root){if(!root)return;root.querySelectorAll(".o-stw").forEach(w=>{const t=w.querySelector("table.o-st2");if(!t)return;const trs=[...t.rows];if(!trs.length)return;
+  const hs=[...t.querySelectorAll("tr")].map(tr=>parseFloat(tr.style.height)||0);
+  const at=y=>{let c=0;for(let k=0;k<trs.length;k++){const h=hs[k];if(y<=c+h||k===trs.length-1){const f=h?Math.min(1,Math.max(0,(y-c)/h)):0;return t.offsetTop+trs[k].offsetTop+f*trs[k].offsetHeight}c+=h}return t.offsetTop+t.offsetHeight};
+  w.querySelectorAll(".o-sim[data-y]").forEach(el=>{const y=+el.dataset.y,h=+el.dataset.h;const a=at(y),b=at(y+h);el.style.top=a+"px";el.style.height=Math.max(8,b-a)+"px"})})}
 /* ---------- 作業伝票に貼ってある写真。画像はシートの「写真」タブに1枚1行（工程名＝「作業伝票」、案件ID つき）。届いた品の写真の枠には出さない ---------- */
 const SLIP_PH="作業伝票";const SLI={},SLP={}; // SLI: 写真ID→画像(data URL), SLP: 読み込んだばかりの画像(Blob)
 async function slipShrink(blob){const url=URL.createObjectURL(blob);try{const img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=url});
@@ -364,7 +370,7 @@ let SLL=null;
 const slipList=async fresh=>{if(fresh||!SLL||Date.now()-SLL.t>30000)SLL={t:Date.now(),p:Cloud.photoList()};try{return await SLL.p}catch(e){SLL=null;throw e}};
 // 伝票の写真を読み出して、読み込み中の枠を画像に入れ替える
 async function slipImgs(root){if(!root)return;const els=[...root.querySelectorAll(".o-simph[data-sid]")].filter(x=>!x.dataset.busy);if(!els.length)return;
-  const put=(id,html)=>document.querySelectorAll(`.o-simph[data-sid="${id}"]`).forEach(x=>{if(SLI[id]){const im=new Image();im.className="o-sim";im.alt="製品の写真";im.src=SLI[id];im.style.cssText=x.style.cssText;x.replaceWith(im)}else if(html)x.textContent=html});
+  const put=(id,html)=>document.querySelectorAll(`.o-simph[data-sid="${id}"]`).forEach(x=>{if(SLI[id]){const im=new Image();im.className="o-sim";im.alt="製品の写真";im.src=SLI[id];im.style.cssText=x.style.cssText;im.dataset.y=x.dataset.y;im.dataset.h=x.dataset.h;x.replaceWith(im)}else if(html)x.textContent=html});
   if(!phOn()){els.forEach(x=>{if(!x.dataset.sid.startsWith("tmp:"))x.textContent="📷 ログインすると写真が見られます"});return}
   els.forEach(x=>x.dataset.busy="1");let l;try{l=await slipList(false)}catch(e){console.error(e);els.forEach(x=>{x.textContent="📷 写真を読み込めませんでした（電波のよい所で開き直してください）";delete x.dataset.busy});return}
   for(const el of els){const id=el.dataset.sid;if(id.startsWith("tmp:"))continue;
@@ -378,16 +384,16 @@ function printSlip(g){let f=document.getElementById("oSlipPrint");if(f)f.remove(
   const w=f.contentWindow;w.document.open();w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>作業伝票 ${E(g.name)}</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;color:#111;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}
   .o-st2{border-collapse:collapse;table-layout:fixed;font-size:12px}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.2}.o-st1{border-collapse:collapse;font-size:10px}.o-st1 td{border:1px solid #999;padding:2px 4px}.o-stw{position:relative}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain}</style></head><body>${slipTable(g)}</body></html>`);
   // 1枚に収まるように縮める（A4縦の印刷できる幅 約730px・高さ 約1050px）
-  const t=w.document.querySelector(".o-stw")||w.document.querySelector("table");if(t){const z=Math.min(1,730/t.offsetWidth,1050/t.offsetHeight);t.style.zoom=z}w.document.close();
+  slipPlace(w.document.body);const t=w.document.querySelector(".o-stw")||w.document.querySelector("table");if(t){const z=Math.min(1,730/t.offsetWidth,1050/t.offsetHeight);t.style.zoom=z}w.document.close();
   setTimeout(()=>{w.focus();w.print()},300)}
 // PC（横幅が広い画面）では案件画面の右に作業伝票を並べて出す。表は右の枠の幅に合わせて縮める
 function fitSide(){const w=document.getElementById("fSideW");if(!w)return;const t=w.querySelector(".o-stw")||w.querySelector("table");if(!t)return;t.style.zoom="";
-  if(!w.clientWidth)return;const z=Math.min(1,(w.clientWidth-16)/t.offsetWidth);t.style.zoom=z<1?z:""}
-window.addEventListener("resize",()=>{clearTimeout(fitSide._t);fitSide._t=setTimeout(fitSide,150)});
+  if(!w.clientWidth)return;const z=Math.min(1,(w.clientWidth-16)/t.offsetWidth);t.style.zoom=z<1?z:"";slipPlace(w)}
+window.addEventListener("resize",()=>{clearTimeout(fitSide._t);fitSide._t=setTimeout(()=>{fitSide();const d=document.getElementById("oSlip");if(d&&d.open)slipPlace(d)},150)});
 function showSlip(g){if(!g)return;let d=document.getElementById("oSlip");if(!d){d=document.createElement("dialog");d.id="oSlip";d.className="o-slip";document.body.appendChild(d);
-    d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close();if(e.target.closest("[data-sprint]"))printSlip(d._g);if(e.target.closest("[data-szoom]")){d._big=!d._big;fitSlip(d)}})}
+    d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close();if(e.target.closest("[data-sprint]"))printSlip(d._g);if(e.target.closest("[data-szoom]")){d._big=!d._big;fitSlip(d);slipPlace(d)}})}
   d._g=g;
-  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><span><button type="button" class="btn o-szoom" data-szoom>拡大</button> <button type="button" class="btn" data-sprint>印刷・PDF</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div><div class="o-sw">${slipTable(g)}</div>`;d._big=false;d.showModal();fitSlip(d);slipImgs(d)}
+  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><span><button type="button" class="btn o-szoom" data-szoom>拡大</button> <button type="button" class="btn" data-sprint>印刷・PDF</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div><div class="o-sw">${slipTable(g)}</div>`;d._big=false;d.showModal();fitSlip(d);slipPlace(d);slipImgs(d)}
 // スマホでは最初は横幅に合わせて全体を見せ、「拡大」で実際の大きさ（横にずらして読む）、「全体」で戻す
 function fitSlip(d){const t=d.querySelector(".o-sw .o-stw"),zb=d.querySelector("[data-szoom]");const small=matchMedia("(max-width:700px)").matches;
   if(zb){zb.style.display=t&&small?"":"none";zb.textContent=d._big?"全体":"拡大"}if(!t)return;
