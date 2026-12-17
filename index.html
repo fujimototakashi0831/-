@@ -104,7 +104,8 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .prog i{display:block;height:100%;background:var(--c-shi)}
 .now{border:2px solid var(--navy);gap:12px}
 .steps{display:flex;gap:6px;margin:2px 0 4px}.steps span{flex:1;text-align:center;font-size:13px;font-weight:700;padding:8px 4px;border-radius:10px;border:1px solid var(--line);color:var(--muted,#777);background:var(--surface)}.steps span.on{background:var(--navy);color:#fff;border-color:var(--navy)}.steps span.ok{color:var(--navy);border-color:var(--navy)}
-h2.step{margin-top:14px}
+h2.step{margin-top:14px;scroll-margin-top:70px;font-size:18px;color:var(--navy)}
+.seg.flash{outline:3px solid var(--warn);outline-offset:4px;border-radius:12px}
 .eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--navy)}
 .huge{font-family:var(--f-head);font-size:24px;font-weight:900;line-height:1.3;text-wrap:balance}
 .addr{font-size:16px}
@@ -424,7 +425,7 @@ function whoPickHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const ms=memb
   if(!ms.length)return `<span class="note">メンバーを選んで送るには、「✉️ 連絡」の「メンバーを追加」で登録してください。</span>`;
   return `<span class="note">${SENT?"送る相手を変えるときは、ここで選び直してください（外した人には中止のお知らせが届きます）":"メンバーから選ぶ（何人でも）"}</span><div class="seg" style="flex-wrap:wrap">${ms.map(m=>`<button type="button" data-whom="${esc(m.email)}" aria-pressed="${to.includes(m.email)}">${esc(m.name)}</button>`).join("")}</div>`}
 function sendBoxHtml(){const to=validTo(ROUTE.to);
-  if(!to.length)return `<span class="note">上のメンバーボタンで送る相手を選ぶと、ここに「送る」ボタンが出ます。</span>`;
+  if(!to.length)return `<button class="btn primary xl" id="sendR">③ 送る</button><span class="note">先にすぐ上のメンバーボタン（名前）を押して、送る相手を選んでください。</span>`;
   const off=to.filter(e=>!((MISC.find(x=>x.id==="sub:"+e)||{}).subs||[]).length).map(memberName);
   return `<button class="btn primary xl" id="sendR">③ ${esc(whoNames(to))}さんに送る</button>${off.length?`<span class="note">${esc(off.join("・"))}さんはお知らせ未設定です（アプリを開くと周回が表示されます）。</span>`:""}`}
 const validTo=to=>(to||[]).filter(x=>members().some(m=>m.email===x)||(SENT&&(MISC.find(y=>y.id===SENT.id)||{}).to===x));
@@ -433,7 +434,7 @@ function newRouteMsg(em,stops,at,own){const name=memberName(em),keep=ROUTE.drive
   ROUTE.driver=keep;return m}
 async function pushRouteMsg(m){const st=m.stops||[];const r=await pushRaw(m.to,{title:"周回が届きました",body:`${Cloud.user}さんから ${st.length}か所（最初：${(SP(st[0])||{}).name||""}）`,tag:"route"});
   m.pushSt=r;save();return r==="ok"?1:r==="nosub"?0:-1}
-async function sendRoute(){const to=validTo(ROUTE.to);if(!to.length)return;
+async function sendRoute(){const to=validTo(ROUTE.to);if(!to.length){const w=document.querySelector("[data-whom]");if(w){w.scrollIntoView({block:"center",behavior:"smooth"});w.parentElement.classList.add("flash");setTimeout(()=>w.parentElement.classList.remove("flash"),1600)}toast(w?"送る相手の名前を押してください":"メンバーがいません。「✉️ 連絡」の「メンバーを追加」で登録してください");return}
   const btn=$("#sendR");btn.disabled=true;btn.textContent="送っています…";
   const stops=liveStops().map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});
   if(!ROUTE.driver){ROUTE.driver=whoNames(to);saveRoute()}
@@ -713,15 +714,15 @@ function render(){
   const r=VIEWS[cur.view](cur.arg);
   {const v=$("#view");v.onclick=null;v.oninput=null;v.onchange=null}
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
-  const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
+  const n=liveStops().length, routeBar=n>0&&cur.view==="route"&&!BOOK,showBar=n>0&&(cur.view==="list"||cur.view==="partner")||routeBar;
   document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
-  $("#barBtn").textContent=SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`② ${n}か所を選択中 → 順番・積み荷を決めて送る`;
+  $("#barBtn").textContent=routeBar?(SENT?"③ 変更を送る ↓":"③ 誰に送る ↓"):SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`② ${n}か所を選択中 → 順番・積み荷を決めて送る`;
   if(SENT&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回を変更しています</span></div>`);
   if(BOOK&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${dLabel(BOOK.date)}の周回を予約しています</span><button class="mini" data-bookcancel="1">やめる</button></div>`);
 }
-$("#barBtn").onclick=()=>go("route");
+$("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v83";
+const APP_VER="v84";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -898,7 +899,7 @@ const VIEWS={
         ${tmHtml(s.tm,i)}
         <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 上へ</button><button type="button" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 下へ</button>${p.tmp?`<button type="button" data-map="${esc(placeUrl(p))}">地図</button>`:`<button type="button" data-go="edit" data-arg="${p.id}">編集</button>`}<button type="button" class="del" data-rm="${i}">削除</button></div>
       </div></div>`}).join("")}
-      <h2 class="step">③ ${SENT?"誰に送り直す":BOOK?"担当と出発を決めて予約":"誰に送る"}</h2>
+      <h2 class="step" id="step3">③ ${SENT?"誰に送り直す":BOOK?"担当と出発を決めて予約":"誰に送る"}</h2>
       <div class="card">
         <label>出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label>
         ${BOOK?"":whoPickHtml()}
