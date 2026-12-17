@@ -361,12 +361,12 @@ function inboxHtml(){const m=inbox();if(!m.length)return "";
     if(k==="change")return `<div class="card now"><span class="eyebrow">お知らせ　${esc(x.from||"")}さんから</span>
       <div class="row"><span class="chip" style="background:var(--navy);color:#fff">変更</span><strong class="grow" style="font-size:20px">周回が変更されました</strong></div>
       <div class="note">${x.changedAt?hhmm(x.changedAt)+"　":""}変更後 ${list(st)}</div>
-      <button class="btn primary xl" data-msgrun="${x.id}">変更後の周回にする</button>
+      <button class="btn primary xl" data-go="rmsg" data-arg="${x.id}">変更後の周回を見る</button><button class="btn" data-msgrun="${x.id}">変更後の周回にする</button>
       <div class="btns"><button class="btn" data-msgview="${x.id}">伝言を見る</button><button class="btn" data-msgack="${x.id}">確認した</button></div>
       <pre class="msg" data-msgtext="${x.id}" hidden>${esc(x.text||"")}</pre></div>`;
     return `<div class="card now"><span class="eyebrow">お知らせ　${esc(x.from||"")}さんから</span><div class="row">${x.rev?'<span class="chip" style="background:var(--navy);color:#fff">変更あり</span>':""}<strong class="grow" style="font-size:22px">周回が届きました</strong></div>
     <div class="note">${x.date&&x.date!==ymd(new Date())?`<strong>${dLabel(x.date)}の周回</strong>　`:""}${x.at?hhmm(x.at)+"　":""}${list(st)}</div>
-    <button class="btn primary xl" data-msgrun="${x.id}">この周回を始める</button>
+    <button class="btn primary xl" data-go="rmsg" data-arg="${x.id}">周回の内容を見る</button><button class="btn" data-msgrun="${x.id}">この周回を始める</button>
     <div class="btns"><button class="btn" data-msgview="${x.id}">伝言を見る</button><button class="btn" data-msgok="${x.id}">確認した（消す）</button></div>
     <pre class="msg" data-msgtext="${x.id}" hidden>${esc(x.text||"")}</pre></div>`}).join("")+(m.length>4?`<div class="note">ほかに${m.length-4}件あります</div>`:"")}
 // 送った周回（送った人の画面）: change or cancel, the driver gets a notice
@@ -722,8 +722,27 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v85";
+const APP_VER="v86";
+// 届いた周回の中身（受け取った人がお知らせを押すとここが開く）
+function openRouteMsg(){const m=inbox();if(m.length)stack=[{view:"home"},{view:"rmsg",arg:m[0].id}];else stack=[{view:"home"},{view:"today"}];render();window.scrollTo(0,0)}
 const VIEWS={
+  rmsg(id){const x=MISC.find(y=>y.id===id);if(!x)return {title:"届いた周回",html:`<div class="empty">この周回は見つかりません（取り消された可能性があります）。</div><button class="btn" data-go="today">今日の周回へ</button>`};
+    const st=x.stops||[],k=msgState(x),mine=ROUTE.msgId===x.id;
+    const stat=x.cancelled?'<span class="chip" style="background:var(--warn);color:#fff">中止</span>':x.rev?'<span class="chip" style="background:var(--navy);color:#fff">変更あり</span>':"";
+    return {title:"届いた周回",html:`<div class="card now"><span class="eyebrow">${esc(x.from||"")}さんから　${x.at?hhmm(x.changedAt||x.at)+" ":""}</span>
+      <div class="row">${stat}<strong class="grow" style="font-size:22px">${x.date&&x.date!==ymd(new Date())?dLabel(x.date)+"の周回":"今日の周回"}（${st.length}か所）</strong></div>
+      ${x.driver||x.start?`<div class="note">${x.driver?esc(x.driver)+"さん　":""}${x.start?"出発 "+esc(x.start):""}</div>`:""}
+      ${x.cancelled?`<div class="note">この周回は中止になりました。</div>${mine?`<button class="btn primary xl" data-msgdrop="${x.id}">今日の周回を消す</button>`:""}`
+        :`<button class="btn primary xl" data-msgrun="${x.id}">${mine?"変更後の周回にする":"この周回を始める"}</button>`}</div>
+      <h2>回る順番</h2>
+      ${st.map((s,i)=>{const p=SP(s)||{name:"（不明な場所）"};const tel=(contact(p)||{}).tel||p.tel;return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:6px">
+        <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong>${tmChip(s.tm)}</div>
+        ${p.address?`<span class="note">${esc(p.address)}</span>`:""}
+        ${s.out?`<div><span class="lab">持っていく</span> ${esc(s.out)}</div>`:""}${s.back?`<div><span class="lab">持って帰る</span> ${esc(s.back)}</div>`:""}${!s.out&&!s.back?'<span class="note">積み荷なし</span>':""}
+        ${p.address||p.mapLink?`<button class="mini" data-map="${esc(placeUrl(p))}">地図</button>`:""}${tel?`<a class="mini" href="tel:${esc(String(tel).replace(/-/g,""))}">電話 ${esc(tel)}</a>`:""}
+      </div></div>`}).join("")}
+      ${x.cancelled?"":`<button class="btn primary xl" data-msgrun="${x.id}">${mine?"変更後の周回にする":"この周回を始める"}</button>`}
+      ${k?`<button class="btn" data-msgack="${x.id}">確認した</button>`:""}`}},
   ...ORD.views,
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
@@ -1368,7 +1387,7 @@ const editing=()=>["edit","sedit","spot","naiedit","naifax","order"].includes((s
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
 function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}}
 async function cloudReady(r){
-  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();render();return}
+  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();if(sessionStorage.getItem("torihiki-openroute")){sessionStorage.removeItem("torihiki-openroute");openRouteMsg()}else render();return}
   // The sheet is still empty: the admin loads the first data file once.
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
   $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -1404,6 +1423,7 @@ setInterval(()=>{const v=(stack[stack.length-1]||{}).view;if(document.visibility
   const sig=()=>JSON.stringify(MISC.filter(x=>isDm(x)||String(x.id).startsWith("dmr:")).map(x=>[x.id,x.seen||0])),before=sig();
   Cloud.pull().then(ok=>{if(!ok||sig()===before||(stack[stack.length-1]||{}).view!==v)return;const typing=document.activeElement&&document.activeElement.id==="chatt";render();if(typing&&$("#chatt")){$("#chatt").focus()}}).catch(()=>{})},15000);
 function boot(){
+  if(location.hash==="#route"){try{sessionStorage.setItem("torihiki-openroute","1")}catch(e){}history.replaceState(null,"",location.pathname+location.search)} // お知らせから開いた: ログインの後で届いた周回を開く
   if(!(window.Cloud&&Cloud.enabled)){render();return}
   $("#view").innerHTML='<div class="card" style="margin:24px 0;text-align:center">Googleアカウントで確認しています…</div>';
   Cloud.start({
@@ -1436,6 +1456,7 @@ if("serviceWorker" in navigator){
   window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{}));
   // a new version took over: reload to show it, unless someone is in the middle of typing in a form
   const hadCtl=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.open==="route"&&!editing()){if(window.Cloud&&Cloud.enabled&&Cloud.pull)Promise.resolve(Cloud.pull()).catch(()=>{}).then(openRouteMsg);else openRouteMsg()}});
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadCtl||reloaded)return;const v=(stack[stack.length-1]||{}).view;
     if(v==="edit"||v==="sedit"||v==="order"){toast("新しい版があります。保存後に開き直してください");return}reloaded=true;location.reload()});
 }
