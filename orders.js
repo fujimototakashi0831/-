@@ -250,7 +250,7 @@ function vOrder(arg){
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fSlipFile"))q("#fSlipFile").onchange=e=>{const f=e.target.files[0];e.target.value="";reSlip(o.id,f)};
-      if(q("#fSideW")){fitSide();slipImgs(q("#fSideW"))}
+      if(q("#fSideW")){fitSide();slipImgs(q("#fSideW"))}if(!isNew)slipUpload(o.id);
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const setSt=(r,st)=>{r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms===st));r.classList.toggle("o-rd",st==="入荷済み");
         const ob=r.querySelector("[data-k=orderBy]").value,bb=r.querySelector("[data-k=by]").value;
@@ -335,7 +335,8 @@ function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr
     let b=x[1]||0;if(sp){for(let rr=r;rr<r+sp[0];rr++){const e=g.c[rr+","+(c+sp[1]-1)];if(e&&e[1])b|=e[1]&0x22}for(let cc=c;cc<c+sp[1];cc++){const e=g.c[(r+sp[0]-1)+","+cc];if(e&&e[1])b|=e[1]&0x88}}
     html+=`<td${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:""} style="${bd(b)}${x[2]==="c"?"text-align:center;":x[2]==="r"?"text-align:right;":""}${x[3]?"font-weight:700;":""}${x[4]?`font-size:${(x[4]/11).toFixed(2)}em;`:""}">${E(x[0]).replace(/\n/g,"<br>")}</td>`}html+="</tr>"}
   const pct=(a,b)=>(a/b*100).toFixed(2)+"%";
-  html+="</table>"+(g.img||[]).map(i=>`<img class="o-sim" alt="製品の写真" data-sid="${E(i.s)}"${SLI[i.s]?` src="${SLI[i.s]}"`:""} style="left:${pct(i.x,tw)};top:${pct(i.y,th)};width:${pct(i.w,tw)};height:${pct(i.h,th)}">`).join("");
+  html+="</table>"+(g.img||[]).map(i=>{const st=`left:${pct(i.x,tw)};top:${pct(i.y,th)};width:${pct(i.w,tw)};height:${pct(i.h,th)}`;
+    return SLI[i.s]?`<img class="o-sim" alt="製品の写真" src="${SLI[i.s]}" style="${st}">`:`<span class="o-sim o-simph" data-sid="${E(i.s)}" style="${st}">${i.s.startsWith("tmp:")?"📷 写真を送っています。少し待って開き直してください":"📷 写真を読み込み中…"}</span>`}).join("");
   return html+"</div>"}
 // 登録済みの案件に作業伝票（表と写真）だけ入れ直す。ほかの項目は変えない
 async function reSlip(id,file){if(!file)return;if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
@@ -352,17 +353,26 @@ async function slipShrink(blob){const url=URL.createObjectURL(blob);try{const im
 async function slipPrep(g){if(!g||!g.img)return;for(const i of g.img){const b=SLP[i.s];if(!b||SLI[i.s])continue;try{SLI[i.s]=await slipShrink(b)}catch(e){console.error(e)}delete SLP[i.s]}
   g.img=g.img.filter(i=>SLI[i.s]||!i.s.startsWith("tmp:"));if(!g.img.length)delete g.img}
 // 保存した案件の伝票写真をシートの「写真」タブへ送る。送れたら写真IDに入れ替えて保存し直す
-async function slipUpload(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g||!g.img||!g.img.some(i=>i.s.startsWith("tmp:"))||!phOn())return;
-  try{for(const i of g.img){if(!i.s.startsWith("tmp:")||!SLI[i.s])continue;const pid=await Cloud.photoAdd(id,SLIP_PH,SLI[i.s]);SLI[pid]=SLI[i.s];i.s=pid}
+const SLU=new Set();
+async function slipUpload(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g||!g.img||!g.img.some(i=>i.s.startsWith("tmp:")&&SLI[i.s])||!phOn()||SLU.has(id))return;
+  SLU.add(id);try{for(const i of g.img){if(!i.s.startsWith("tmp:")||!SLI[i.s])continue;const pid=await Cloud.photoAdd(id,SLIP_PH,SLI[i.s]);SLI[pid]=SLI[i.s];i.s=pid}
     const cur=all().find(x=>x.id===id);if(cur&&cur.slipGrid){cur.slipGrid.img=g.img.filter(i=>!i.s.startsWith("tmp:"));save()}}
-  catch(e){console.error(e);toast("伝票の写真を送れませんでした。電波のよい所で案件をもう一度保存してください")}}
+  catch(e){console.error(e);toast("伝票の写真を送れませんでした。電波のよい所で案件をもう一度開いてください")}finally{SLU.delete(id);SLL=null}}
 // 使わなくなった伝票写真をシートから消す（案件を消したとき・伝票を入れ直したとき）
 async function slipPhDel(g){if(!g||!g.img||!phOn())return;for(const i of g.img){if(i.s.startsWith("tmp:"))continue;try{await Cloud.photoDel(i.s)}catch(e){console.error(e)}}}
 let SLL=null;
-async function slipImgs(root){if(!root)return;const els=[...root.querySelectorAll("img[data-sid]:not([src])")];if(!els.length||!phOn())return;
-  if(!SLL||Date.now()-SLL.t>60000)SLL={t:Date.now(),p:Cloud.photoList()};let l=[];try{l=await SLL.p}catch(e){console.error(e);SLL=null;return}
-  for(const el of els){const id=el.dataset.sid;if(!SLI[id]){const p=l.find(x=>x.id===id);if(!p)continue;try{SLI[id]=await Cloud.photoGet(p)}catch(e){console.error(e);continue}}
-    if(SLI[id])document.querySelectorAll(`img[data-sid="${id}"]`).forEach(x=>{if(!x.src)x.src=SLI[id]})}}
+const slipList=async fresh=>{if(fresh||!SLL||Date.now()-SLL.t>30000)SLL={t:Date.now(),p:Cloud.photoList()};try{return await SLL.p}catch(e){SLL=null;throw e}};
+// 伝票の写真を読み出して、読み込み中の枠を画像に入れ替える
+async function slipImgs(root){if(!root)return;const els=[...root.querySelectorAll(".o-simph[data-sid]")].filter(x=>!x.dataset.busy);if(!els.length)return;
+  const put=(id,html)=>document.querySelectorAll(`.o-simph[data-sid="${id}"]`).forEach(x=>{if(SLI[id]){const im=new Image();im.className="o-sim";im.alt="製品の写真";im.src=SLI[id];im.style.cssText=x.style.cssText;x.replaceWith(im)}else if(html)x.textContent=html});
+  if(!phOn()){els.forEach(x=>{if(!x.dataset.sid.startsWith("tmp:"))x.textContent="📷 ログインすると写真が見られます"});return}
+  els.forEach(x=>x.dataset.busy="1");let l;try{l=await slipList(false)}catch(e){console.error(e);els.forEach(x=>{x.textContent="📷 写真を読み込めませんでした（電波のよい所で開き直してください）";delete x.dataset.busy});return}
+  for(const el of els){const id=el.dataset.sid;if(id.startsWith("tmp:"))continue;
+    if(!SLI[id]){let p=l.find(x=>x.id===id);if(!p){try{l=await slipList(true);p=l.find(x=>x.id===id)}catch(e){console.error(e)}}
+      if(!p){put(id,"📷 写真が見つかりません（案件画面の「伝票Excelを入れ直す」で入れ直してください）");continue}
+      try{const d=await Cloud.photoGet(p);if(/^data:image\//.test(d||""))SLI[id]=d;else{console.error("slip photo bad",id,(d||"").length);put(id,"📷 写真を読み込めませんでした（伝票Excelを入れ直してください）");continue}}
+      catch(e){console.error(e);put(id,"📷 写真を読み込めませんでした（電波のよい所で開き直してください）");delete el.dataset.busy;continue}}
+    put(id)}}
 // 印刷・PDF：伝票の表だけを入れた見えない枠（iframe）を印刷する（A4縦。PDFは印刷画面の「PDFに保存」で）
 function printSlip(g){let f=document.getElementById("oSlipPrint");if(f)f.remove();f=document.createElement("iframe");f.id="oSlipPrint";f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";document.body.appendChild(f);
   const w=f.contentWindow;w.document.open();w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>作業伝票 ${E(g.name)}</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;color:#111;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}
@@ -631,7 +641,7 @@ const css=document.createElement("style");css.textContent=`
 .o-sh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}.o-sh .btn{width:auto;margin:0;min-height:36px;padding:4px 14px}
 .o-sw{overflow:auto;max-height:calc(90vh - 60px);background:#fff;color:#111;padding:8px}.o-st1{border-collapse:collapse;font-size:13px}.o-st1 td{border:1px solid #ccc;padding:4px 6px;vertical-align:top}
 .o-st2{border-collapse:collapse;table-layout:fixed;max-width:none;font-size:12px;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.25}
-.o-stw{position:relative;margin:0 auto}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain;pointer-events:none}
+.o-stw{position:relative;margin:0 auto}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain;pointer-events:none}.o-simph{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#555;background:#f3f3f3;border:1px dashed #aaa;padding:4px;box-sizing:border-box;overflow:hidden}
 @media (max-width:700px){.o-stw{width:100%!important}.o-st2{font-size:2.1vw}}
 .o-sh b{font-size:15px}.o-sh span{white-space:nowrap}.o-st2{margin:0 auto}
 .o-split,.o-main{display:flex;flex-direction:column;gap:14px}.o-side{display:none}
