@@ -120,7 +120,7 @@ function chipsHtml(){const cnt={};all().forEach(o=>{const s=stage(o);cnt[s]=(cnt
 let IMP=null; // 伝票から読み込んだ下書き
 async function impSlip(file){if(!file)return;
   if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
-  try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();IMP=o;go("order","imp");toast(o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
+  try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();await slipPrep(o.slipGrid);IMP=o;go("order","imp");toast(o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
   catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
 /* PC：作業伝票ファイルをドラッグ＆ドロップで読み込む（案件一覧の画面のどこに落としてもよい） */
 let dropOn=false;
@@ -194,7 +194,7 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
 const phDate=a=>a?md(isoD(new Date(a))):"";
 const phOn=()=>!!(window.Cloud&&Cloud.enabled&&Cloud.photoAdd);
 let PH=null;const PHD={}; // PH: 写真の一覧（中身なし）, PHD: 読んだ画像
-function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{PH=l;phPaint()}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
+function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{PH=l.filter(p=>p.item!==SLIP_PH);phPaint()}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
 function phPaint(){document.querySelectorAll("#oPhotos").forEach(el=>{
   const l=PH||[];
   el.innerHTML=`<div class="o-phh"><b>📷 届いた品の写真</b><span class="note">何の品か分からない時に。確認したら削除</span></div><div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"<span>📷</span>"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
@@ -225,7 +225,8 @@ function vOrder(arg){
   const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
   return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",side:!!o.slipGrid,html:`<div class="o-split"><div class="o-main">
-    ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':isNew?"":'<span class="note o-noslip">📄 この案件には作業伝票が保存されていません（作業伝票Excelから読み込んだ案件だけ見られます）</span>'}
+    ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':isNew?"":'<span class="note o-noslip">📄 この案件には作業伝票が保存されていません。下の「伝票Excelを入れ直す」で入れられます</span>'}
+    ${isNew?"":`<label class="o-reslip"><input type="file" accept=".xlsx" hidden id="fSlipFile">📥 伝票Excelを入れ直す<span class="note">（作業伝票の表と製品の写真だけを新しくします。入力中の内容は保存してから）</span></label>`}
     ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
     <div class="card">
       <div class="o-g2"><label>得意先<input id="fC" value="${E(o.customer)}"></label><label>注文枚数<input id="fQ" inputmode="numeric" value="${E(o.qty)}"></label></div>
@@ -248,7 +249,8 @@ function vOrder(arg){
       const cur=()=>({qty:q("#fQ").value});
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
-      if(q("#fSideW"))fitSide();
+      if(q("#fSlipFile"))q("#fSlipFile").onchange=e=>{const f=e.target.files[0];e.target.value="";reSlip(o.id,f)};
+      if(q("#fSideW")){fitSide();slipImgs(q("#fSideW"))}
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const setSt=(r,st)=>{r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms===st));r.classList.toggle("o-rd",st==="入荷済み");
         const ob=r.querySelector("[data-k=orderBy]").value,bb=r.querySelector("[data-k=by]").value;
@@ -317,40 +319,69 @@ function vOrder(arg){
         if(newly){v.shipDoneAt=Date.now();v.shipDoneBy=myEmail();v.shipDoneName=who()}else if(!now){delete v.shipDoneAt;delete v.shipDoneBy;delete v.shipDoneName}
         DELETED=DELETED.filter(x=>x!==v.id);
         const i=MISC.findIndex(x=>x.id===v.id);if(i<0)MISC.push(row);else MISC[i]=row;
-        if(imported)IMP=null;save();back();toast("保存しました");if(newly)notifyShip(v)};
+        if(imported)IMP=null;save();back();toast("保存しました");if(newly)notifyShip(v);slipUpload(v.id)};
       if(q("#fDel"))q("#fDel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消します（元に戻せません）";return}
-        MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました")};
+        MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました");if(!imported)slipPhDel(src&&src.slipGrid)};
     }}}
 
 function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr>${r.map(c=>`<td>${E(c).replace(/\n/g,"<br>")}</td>`).join("")}</tr>`).join("")}</table>`}
   const tw=g.w.reduce((a,b)=>a+b,0),skip=new Set(),span={};
   g.m.forEach(([r1,c1,r2,c2])=>{span[r1+","+c1]=[r2-r1+1,c2-c1+1];for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)if(r!==r1||c!==c1)skip.add(r+","+c)});
   const bd=n=>["left","right","top","bottom"].map((s,i)=>n>>i&1?`border-${s}:${n>>(i+4)&1?2:1}px solid #333;`:"").join("");
-  let html=`<table class="o-st2" style="width:${tw}px"><colgroup>${g.w.map(x=>`<col style="width:${(x/tw*100).toFixed(2)}%">`).join("")}</colgroup>`;
+  const th=g.h.reduce((a,b)=>a+b,0);
+  let html=`<div class="o-stw" style="width:${tw}px"><table class="o-st2"><colgroup>${g.w.map(x=>`<col style="width:${(x/tw*100).toFixed(2)}%">`).join("")}</colgroup>`;
   for(let r=1;r<=g.nr;r++){html+=`<tr style="height:${g.h[r-1]}px">`;for(let c=1;c<=g.nc;c++){const k=r+","+c;if(skip.has(k))continue;const x=g.c[k]||[""];const sp=span[k];
     // 結合セルの罫線は、右端・下端のセルの罫線も合わせる
     let b=x[1]||0;if(sp){for(let rr=r;rr<r+sp[0];rr++){const e=g.c[rr+","+(c+sp[1]-1)];if(e&&e[1])b|=e[1]&0x22}for(let cc=c;cc<c+sp[1];cc++){const e=g.c[(r+sp[0]-1)+","+cc];if(e&&e[1])b|=e[1]&0x88}}
     html+=`<td${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:""} style="${bd(b)}${x[2]==="c"?"text-align:center;":x[2]==="r"?"text-align:right;":""}${x[3]?"font-weight:700;":""}${x[4]?`font-size:${(x[4]/11).toFixed(2)}em;`:""}">${E(x[0]).replace(/\n/g,"<br>")}</td>`}html+="</tr>"}
-  return html+"</table>"}
+  const pct=(a,b)=>(a/b*100).toFixed(2)+"%";
+  html+="</table>"+(g.img||[]).map(i=>`<img class="o-sim" alt="製品の写真" data-sid="${E(i.s)}"${SLI[i.s]?` src="${SLI[i.s]}"`:""} style="left:${pct(i.x,tw)};top:${pct(i.y,th)};width:${pct(i.w,tw)};height:${pct(i.h,th)}">`).join("");
+  return html+"</div>"}
+// 登録済みの案件に作業伝票（表と写真）だけ入れ直す。ほかの項目は変えない
+async function reSlip(id,file){if(!file)return;if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
+  try{const n=parseSlip(await readBook(await file.arrayBuffer()));if(!n.slipGrid){toast("作業伝票のシートが見つかりませんでした");return}await slipPrep(n.slipGrid);
+    const cur=all().find(x=>x.id===id);if(!cur){toast("この案件が見つかりません");return}const old=cur.slipGrid;cur.slipGrid=n.slipGrid;cur.updated=Date.now();cur.updatedBy=who();save();render();
+    toast(n.slipGrid.img?`作業伝票を入れ直しました（写真${n.slipGrid.img.length}枚）`:"作業伝票を入れ直しました");await slipUpload(id);slipPhDel(old)}
+  catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
+/* ---------- 作業伝票に貼ってある写真。画像はシートの「写真」タブに1枚1行（工程名＝「作業伝票」、案件ID つき）。届いた品の写真の枠には出さない ---------- */
+const SLIP_PH="作業伝票";const SLI={},SLP={}; // SLI: 写真ID→画像(data URL), SLP: 読み込んだばかりの画像(Blob)
+async function slipShrink(blob){const url=URL.createObjectURL(blob);try{const img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=url});
+  const k=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);return c.toDataURL("image/jpeg",0.8)}finally{URL.revokeObjectURL(url)}}
+// 読み込んだ伝票の写真を縮めて data URL にしておく（保存するまでは tmp:）
+async function slipPrep(g){if(!g||!g.img)return;for(const i of g.img){const b=SLP[i.s];if(!b||SLI[i.s])continue;try{SLI[i.s]=await slipShrink(b)}catch(e){console.error(e)}delete SLP[i.s]}
+  g.img=g.img.filter(i=>SLI[i.s]||!i.s.startsWith("tmp:"));if(!g.img.length)delete g.img}
+// 保存した案件の伝票写真をシートの「写真」タブへ送る。送れたら写真IDに入れ替えて保存し直す
+async function slipUpload(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g||!g.img||!g.img.some(i=>i.s.startsWith("tmp:"))||!phOn())return;
+  try{for(const i of g.img){if(!i.s.startsWith("tmp:")||!SLI[i.s])continue;const pid=await Cloud.photoAdd(id,SLIP_PH,SLI[i.s]);SLI[pid]=SLI[i.s];i.s=pid}
+    const cur=all().find(x=>x.id===id);if(cur&&cur.slipGrid){cur.slipGrid.img=g.img.filter(i=>!i.s.startsWith("tmp:"));save()}}
+  catch(e){console.error(e);toast("伝票の写真を送れませんでした。電波のよい所で案件をもう一度保存してください")}}
+// 使わなくなった伝票写真をシートから消す（案件を消したとき・伝票を入れ直したとき）
+async function slipPhDel(g){if(!g||!g.img||!phOn())return;for(const i of g.img){if(i.s.startsWith("tmp:"))continue;try{await Cloud.photoDel(i.s)}catch(e){console.error(e)}}}
+let SLL=null;
+async function slipImgs(root){if(!root)return;const els=[...root.querySelectorAll("img[data-sid]:not([src])")];if(!els.length||!phOn())return;
+  if(!SLL||Date.now()-SLL.t>60000)SLL={t:Date.now(),p:Cloud.photoList()};let l=[];try{l=await SLL.p}catch(e){console.error(e);SLL=null;return}
+  for(const el of els){const id=el.dataset.sid;if(!SLI[id]){const p=l.find(x=>x.id===id);if(!p)continue;try{SLI[id]=await Cloud.photoGet(p)}catch(e){console.error(e);continue}}
+    if(SLI[id])document.querySelectorAll(`img[data-sid="${id}"]`).forEach(x=>{if(!x.src)x.src=SLI[id]})}}
 // 印刷・PDF：伝票の表だけを入れた見えない枠（iframe）を印刷する（A4縦。PDFは印刷画面の「PDFに保存」で）
 function printSlip(g){let f=document.getElementById("oSlipPrint");if(f)f.remove();f=document.createElement("iframe");f.id="oSlipPrint";f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";document.body.appendChild(f);
   const w=f.contentWindow;w.document.open();w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>作業伝票 ${E(g.name)}</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;color:#111;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}
-  .o-st2{border-collapse:collapse;table-layout:fixed;font-size:12px}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.2}.o-st1{border-collapse:collapse;font-size:10px}.o-st1 td{border:1px solid #999;padding:2px 4px}</style></head><body>${slipTable(g)}</body></html>`);
+  .o-st2{border-collapse:collapse;table-layout:fixed;font-size:12px}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.2}.o-st1{border-collapse:collapse;font-size:10px}.o-st1 td{border:1px solid #999;padding:2px 4px}.o-stw{position:relative}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain}</style></head><body>${slipTable(g)}</body></html>`);
   // 1枚に収まるように縮める（A4縦の印刷できる幅 約730px・高さ 約1050px）
-  const t=w.document.querySelector("table");if(t){const z=Math.min(1,730/t.offsetWidth,1050/t.offsetHeight);t.style.zoom=z}w.document.close();
+  const t=w.document.querySelector(".o-stw")||w.document.querySelector("table");if(t){const z=Math.min(1,730/t.offsetWidth,1050/t.offsetHeight);t.style.zoom=z}w.document.close();
   setTimeout(()=>{w.focus();w.print()},300)}
 // PC（横幅が広い画面）では案件画面の右に作業伝票を並べて出す。表は右の枠の幅に合わせて縮める
-function fitSide(){const w=document.getElementById("fSideW");if(!w)return;const t=w.querySelector("table");if(!t)return;t.style.zoom="";
+function fitSide(){const w=document.getElementById("fSideW");if(!w)return;const t=w.querySelector(".o-stw")||w.querySelector("table");if(!t)return;t.style.zoom="";
   if(!w.clientWidth)return;const z=Math.min(1,(w.clientWidth-16)/t.offsetWidth);t.style.zoom=z<1?z:""}
 window.addEventListener("resize",()=>{clearTimeout(fitSide._t);fitSide._t=setTimeout(fitSide,150)});
 function showSlip(g){if(!g)return;let d=document.getElementById("oSlip");if(!d){d=document.createElement("dialog");d.id="oSlip";d.className="o-slip";document.body.appendChild(d);
     d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close();if(e.target.closest("[data-sprint]"))printSlip(d._g);if(e.target.closest("[data-szoom]")){d._big=!d._big;fitSlip(d)}})}
   d._g=g;
-  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><span><button type="button" class="btn o-szoom" data-szoom>拡大</button> <button type="button" class="btn" data-sprint>印刷・PDF</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div><div class="o-sw">${slipTable(g)}</div>`;d._big=false;d.showModal();fitSlip(d)}
+  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><span><button type="button" class="btn o-szoom" data-szoom>拡大</button> <button type="button" class="btn" data-sprint>印刷・PDF</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div><div class="o-sw">${slipTable(g)}</div>`;d._big=false;d.showModal();fitSlip(d);slipImgs(d)}
 // スマホでは最初は横幅に合わせて全体を見せ、「拡大」で実際の大きさ（横にずらして読む）、「全体」で戻す
-function fitSlip(d){const t=d.querySelector(".o-sw table.o-st2"),zb=d.querySelector("[data-szoom]");const small=matchMedia("(max-width:700px)").matches;
+function fitSlip(d){const t=d.querySelector(".o-sw .o-stw"),zb=d.querySelector("[data-szoom]");const small=matchMedia("(max-width:700px)").matches;
   if(zb){zb.style.display=t&&small?"":"none";zb.textContent=d._big?"全体":"拡大"}if(!t)return;
-  if(!t.dataset.w)t.dataset.w=t.style.width;if(d._big&&small){t.style.setProperty("width",t.dataset.w,"important");t.style.setProperty("font-size","12px","important")}else{t.style.removeProperty("font-size");t.style.width=t.dataset.w}}
+  if(!t.dataset.w)t.dataset.w=t.style.width;const tb=t.querySelector("table");if(d._big&&small){t.style.setProperty("width",t.dataset.w,"important");tb.style.setProperty("font-size","12px","important")}else{tb.style.removeProperty("font-size");t.style.width=t.dataset.w}}
 
 /* ---------- 資材・外注の発注と入荷 ---------- */
 let MF="未発注";
@@ -415,7 +446,22 @@ async function unzip(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e
   const name=td.decode(u.subarray(p+46,p+46+nl));files[name]={m,cs,off};p+=46+nl+xl+cl}
  const read=async name=>{const f=files[name];if(!f)return null;const ln=dv.getUint16(f.off+26,true),lx=dv.getUint16(f.off+28,true);const data=u.subarray(f.off+30+ln+lx,f.off+30+ln+lx+f.cs);
   if(f.m===0)return td.decode(data);const st=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(st).text()};
+ read.bin=async name=>{const f=files[name];if(!f)return null;const ln=dv.getUint16(f.off+26,true),lx=dv.getUint16(f.off+28,true);const data=u.subarray(f.off+30+ln+lx,f.off+30+ln+lx+f.cs);
+  if(f.m===0)return new Blob([data]);return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()};
  return read}
+// シートに貼ってある写真（製品の写真など）：位置（セル＋ずれ）と画像を読む。EMFなど表示できない形式は飛ばす
+const relsOf=async(read,path)=>{const i=path.lastIndexOf('/');const t=await read(path.slice(0,i)+'/_rels/'+path.slice(i+1)+'.rels');const o={};if(!t)return o;
+  for(const x of xml(t).getElementsByTagName('Relationship'))o[x.getAttribute('Id')]={t:x.getAttribute('Target')||'',ty:x.getAttribute('Type')||'',mode:x.getAttribute('TargetMode')||''};return o};
+const relPath=(base,t)=>{if(t.startsWith('/'))return t.slice(1);const a=base.split('/');a.pop();for(const x of t.split('/')){if(x==='..')a.pop();else if(x!=='.')a.push(x)}return a.join('/')};
+async function picsOf(read,shPath){const out=[];try{const rs=await relsOf(read,shPath);
+  for(const k in rs){if(!/\/drawing$/.test(rs[k].ty)||rs[k].mode==='External')continue;const dp=relPath(shPath,rs[k].t);const dt=await read(dp);if(!dt)continue;const drs=await relsOf(read,dp);const d=xml(dt);
+   for(const an of d.getElementsByTagName('*')){if(!/^(twoCellAnchor|oneCellAnchor)$/.test(an.localName))continue;
+    const blip=[...an.getElementsByTagName('*')].find(x=>x.localName==='blip');if(!blip)continue;const emb=[...blip.attributes].find(a=>a.localName==='embed')?.value;const rel=drs[emb];if(!rel)continue;
+    const mp=relPath(dp,rel.t);if(!/\.(jpe?g|png|gif|bmp|webp)$/i.test(mp))continue;
+    const kid=n=>[...an.children].find(x=>x.localName===n);const pos=n=>{const e=kid(n);if(!e)return null;const g=t=>+([...e.children].find(x=>x.localName===t)?.textContent||0);return [g('row'),g('col'),g('rowOff'),g('colOff')]};
+    const ext=[...an.getElementsByTagName('*')].find(x=>x.localName==='ext'&&x.getAttribute('cx'));
+    const blob=await read.bin(mp);if(blob)out.push({from:pos('from'),to:an.localName==='twoCellAnchor'?pos('to'):null,ext:ext?[+ext.getAttribute('cx'),+ext.getAttribute('cy')]:null,blob,type:/png$/i.test(mp)?'image/png':/gif$/i.test(mp)?'image/gif':/bmp$/i.test(mp)?'image/bmp':/webp$/i.test(mp)?'image/webp':'image/jpeg'})}}}
+  catch(e){console.error(e)}return out}
 const xml=t=>new DOMParser().parseFromString(t,'application/xml');
 const nrm=v=>String(v??'').replace(/[\s　]/g,'');
 async function readBook(buf){const read=await unzip(buf);
@@ -438,6 +484,7 @@ async function readBook(buf){const read=await unzip(buf);
    if(t==='s')val=ss[+v?.textContent];else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else if(v)val=t==='str'||t==='e'?v.textContent:(isNaN(+v.textContent)?v.textContent:+v.textContent);
    if(typeof val==='number'&&val>20000&&val<80000&&dateXf[+c.getAttribute('s')||0]){const d=serial(Math.floor(val));val=`${+d.slice(0,4)}/${+d.slice(5,7)}/${+d.slice(8,10)}`}
    if(val!==undefined&&val!=='')cells[r]=val}
+  look.pics=await picsOf(read,tg);
   book.push({name:sh.getAttribute('name'),cells,look})}
  return book}
 const col=a=>a.replace(/\d+/g,''),rown=a=>+a.replace(/\D+/g,'');
@@ -459,12 +506,18 @@ function gridOf(sh){const C=sh.cells,L=sh.look;if(!L||!Object.keys(C).length)ret
   const ms=L.merges.map(m=>{const [a,b]=m.split(':');return [...rc(a),...rc(b||a)]});
   let nr=0,nc=0;Object.keys(C).forEach(k=>{const [r,c]=rc(k);nr=Math.max(nr,r);nc=Math.max(nc,c)});ms.forEach(m=>{if(m[0]<=nr+2){nr=Math.max(nr,m[2]);nc=Math.max(nc,m[3])}});
   Object.keys(L.sty).forEach(k=>{const [r,c]=rc(k);if(r<=nr&&(L.xf[L.sty[k]]||{}).bd)nc=Math.max(nc,c)});
+  const pics=(L.pics||[]).filter(p=>p.from);pics.forEach(p=>{const e=p.to||p.from;nr=Math.max(nr,e[0]+1);nc=Math.max(nc,e[1]+1)});
   const w=[];for(let c=1;c<=nc;c++){const d=L.cols.find(x=>c>=x[0]&&c<=x[1]);w.push(Math.round(((d?d[2]:L.dw)||8.43)*7))}
   const h=[];for(let r=1;r<=nr;r++)h.push(Math.round((L.rh[r]||15)*4/3));
   const cell={};const keys=new Set([...Object.keys(C),...Object.keys(L.sty)]);
   keys.forEach(k=>{const [r,c]=rc(k);if(r>nr||c>nc)return;const x=L.xf[L.sty[k]||0]||{};const v=C[k]===undefined?"":String(C[k]);
     if(!v&&!x.bd)return;const a=[v,x.bd||0,(x.h||"")[0]||"",x.b?1:0,x.sz&&x.sz!==11?x.sz:0];while(a.length>1&&!a[a.length-1])a.pop();cell[r+","+c]=a});
-  const out={v:2,name:sh.name,nr,nc,w,h,m:ms.filter(m=>m[0]<=nr),c:cell};return JSON.stringify(out).length<45000?out:null}
+  const out={v:2,name:sh.name,nr,nc,w,h,m:ms.filter(m=>m[0]<=nr),c:cell};
+  // 写真：左上からの位置と大きさ（px）。画像そのものは保存時にシートの「写真」タブへ（s＝写真ID、読み込み直後は tmp:）
+  const X=(c,off)=>w.slice(0,c).reduce((a,b)=>a+b,0)+off/9525,Y=(r,off)=>h.slice(0,r).reduce((a,b)=>a+b,0)+off/9525;
+  const img=pics.map(p=>{const x=X(p.from[1],p.from[3]),y=Y(p.from[0],p.from[2]);let x2,y2;if(p.to){x2=X(p.to[1],p.to[3]);y2=Y(p.to[0],p.to[2])}else if(p.ext){x2=x+p.ext[0]/9525;y2=y+p.ext[1]/9525}else return null;
+    const s="tmp:"+uid();SLP[s]=p.blob;return {x:Math.round(x),y:Math.round(y),w:Math.max(8,Math.round(x2-x)),h:Math.max(8,Math.round(y2-y)),s}}).filter(Boolean);if(img.length)out.img=img;
+  return JSON.stringify(out).length<45000?out:null}
 function parseSlip(book){
  // リピート商品は作業伝票のシートが並ぶ：伝票発行日がいちばん新しいシートを使う（日付がなければ左から先のもの）
  const slips=book.filter(s=>Object.values(s.cells).some(v=>nrm(v).startsWith('作業伝票')));
@@ -578,7 +631,8 @@ const css=document.createElement("style");css.textContent=`
 .o-sh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}.o-sh .btn{width:auto;margin:0;min-height:36px;padding:4px 14px}
 .o-sw{overflow:auto;max-height:calc(90vh - 60px);background:#fff;color:#111;padding:8px}.o-st1{border-collapse:collapse;font-size:13px}.o-st1 td{border:1px solid #ccc;padding:4px 6px;vertical-align:top}
 .o-st2{border-collapse:collapse;table-layout:fixed;max-width:none;font-size:12px;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.25}
-@media (max-width:700px){.o-st2{width:100%!important;font-size:2.1vw}}
+.o-stw{position:relative;margin:0 auto}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain;pointer-events:none}
+@media (max-width:700px){.o-stw{width:100%!important}.o-st2{font-size:2.1vw}}
 .o-sh b{font-size:15px}.o-sh span{white-space:nowrap}.o-st2{margin:0 auto}
 .o-split,.o-main{display:flex;flex-direction:column;gap:14px}.o-side{display:none}
 @media (min-width:1000px){.app.slipside{max-width:1600px}.app.slipside .o-split{display:grid;grid-template-columns:480px minmax(0,1fr);gap:20px;align-items:start}
@@ -600,6 +654,7 @@ const css=document.createElement("style");css.textContent=`
 .o-ini{display:flex;gap:6px;flex-wrap:wrap}.o-ini button{min-width:48px;min-height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:800;font-size:17px;cursor:pointer}
 .o-ini button[aria-pressed="true"]{background:var(--c-shi);border-color:var(--c-shi);color:#fff}
 .o-date{font:inherit;font-weight:700;font-size:16px;text-align:left;width:100%;min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:8px 11px;cursor:pointer}.o-date.ph{color:var(--muted);font-weight:400}
+.o-reslip{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:14px;font-weight:700;color:var(--navy);cursor:pointer}.o-reslip .note{font-weight:400}
 .o-foot .o-slipb{flex:0 0 auto;padding:10px 14px}.o-noslip{display:block}
 @media (max-width:999px){#oSlip{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}#oSlip .o-sw{max-height:none;height:calc(100dvh - 110px)}#oSlip .o-sh{flex-wrap:wrap}#oSlip .o-sh .btn{padding:4px 10px}}
 .o-foot{position:sticky;bottom:0;display:flex;gap:8px;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);margin-bottom:-32px;z-index:4}.o-foot .btn{flex:1;min-height:48px}
