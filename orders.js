@@ -194,10 +194,13 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
 const phDate=a=>a?md(isoD(new Date(a))):"";
 const phOn=()=>!!(window.Cloud&&Cloud.enabled&&Cloud.photoAdd);
 let PH=null;const PHD={}; // PH: 写真の一覧（中身なし）, PHD: 読んだ画像
-function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{PH=l.filter(p=>p.item!==SLIP_PH);phPaint()}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
+// 届いた品の写真は入れてから3か月（90日）たったら自動で消す（藤本さん指定）。作業伝票の写真は消さない
+const PH_DAYS=90;const phOld=p=>p.item!==SLIP_PH&&p.at&&Date.now()-new Date(p.at).getTime()>PH_DAYS*864e5;
+let phPurged=false;async function phPurge(old){if(phPurged||!old.length)return;phPurged=true;for(const p of old){try{await Cloud.photoDel(p.id)}catch(e){console.error(e);break}}}
+function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{const old=l.filter(phOld);PH=l.filter(p=>p.item!==SLIP_PH&&!phOld(p));phPaint();phPurge(old)}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
 function phPaint(){document.querySelectorAll("#oPhotos").forEach(el=>{
   const l=PH||[];
-  el.innerHTML=`<div class="o-phh"><b>📷 届いた品の写真</b><span class="note">何の品か分からない時に。確認したら削除</span></div><div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"<span>📷</span>"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
+  el.innerHTML=`<div class="o-phh"><b>📷 届いた品の写真</b><span class="note">何の品か分からない時に。確認したら削除（3か月たつと自動で消えます）</span></div><div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"<span>📷</span>"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
     <label class="o-phadd"><input type="file" accept="image/*" capture="environment" hidden data-phin>📷<small>撮って保存</small></label></div><label class="o-phalb"><input type="file" accept="image/*" hidden data-phin>アルバムから選ぶ</label>${PH===null?'<span class="note">写真を読み込み中…</span>':""}`;
   l.forEach(p=>{if(PHD[p.id]===undefined){PHD[p.id]="";Cloud.photoGet(p).then(d=>{PHD[p.id]=d;const b=document.querySelector(`[data-phv="${p.id}"]`);if(b&&d)b.firstElementChild.replaceWith(Object.assign(new Image(),{src:d,alt:""}))}).catch(e=>{console.error(e);delete PHD[p.id]})}})})}
 async function phShrink(file){const url=URL.createObjectURL(file);try{const img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=url});
