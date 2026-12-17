@@ -109,7 +109,7 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
     ${sum}<span class="o-tg">${op?"▲ 作業項目を閉じる":"▼ 作業項目を見る"}</span></button>
     ${op?`${pl?`<ol class="o-plist">${pl}</ol>`:""}
     <div class="o-ship"><span>荷主</span><b>${E(o.shipper||"後報")}</b><span>送り先</span><b>${E(o.dest||"後報")}</b>${ns?`<span>次の発送</span><b>${md(ns.date)}${ns.qty?" "+fmt(numOf(ns.qty))+"枚":""}</b>`:""}</div>
-    <button type="button" class="btn o-openb" data-oopen="${E(o.id)}">案件を開く（記録・変更）</button>`:""}</div>`}
+    <button type="button" class="btn o-openb" data-oopen="${E(o.id)}">案件を開く（記録・変更）</button>${o.slipGrid?`<button type="button" class="btn o-openb" data-oslip="${E(o.id)}">📄 作業伝票を見る</button>`:""}`:""}</div>`}
 function listHtml(){const qq=LS.q.trim();
   let a=all().filter(o=>LS.f==="すべて"||(LS.f==="進行中"?!isDone(o):stage(o)===LS.f));
   if(qq)a=a.filter(o=>[o.customer,o.name,o.dest,o.shipper,o.memo].join(" ").includes(qq));
@@ -145,7 +145,7 @@ function vOrders(){
       q("#oQ").oninput=e=>{LS.q=e.target.value;q("#oList").innerHTML=listHtml()};
       q("#oChips").onclick=e=>{const b=e.target.closest("[data-of]");if(!b)return;LS.f=b.dataset.of;q("#oChips").innerHTML=chipsHtml();q("#oList").innerHTML=listHtml()};
       q("#oList").onclick=e=>{const t=e.target.closest("[data-otog]");if(t){const id=t.dataset.otog;LS.open.has(id)?LS.open.delete(id):LS.open.add(id);const y=t.getBoundingClientRect().top;q("#oList").innerHTML=listHtml();const n=[...document.querySelectorAll("[data-otog]")].find(x=>x.dataset.otog===id);if(n)scrollBy(0,n.getBoundingClientRect().top-y);return}
-        const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen)};
+        const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen);const sl=e.target.closest("[data-oslip]");if(sl){const o=all().find(x=>x.id===sl.dataset.oslip);if(o)showSlip(o.slipGrid)}};
       q("#oFile").onchange=e=>{const file=e.target.files[0];e.target.value="";impSlip(file)};
       dropInit();
       if(phOn()){const b=q("#oPhotos");b.onchange=e=>{if(e.target.matches("[data-phin]"))phAdd(e.target)};b.onclick=e=>{const x=e.target.closest("[data-phv]");if(x)phView(x.dataset.phv)};phPaint();phLoad()}
@@ -225,7 +225,7 @@ function vOrder(arg){
   const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
   return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",side:!!o.slipGrid,html:`<div class="o-split"><div class="o-main">
-    ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':""}
+    ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':isNew?"":'<span class="note o-noslip">📄 この案件には作業伝票が保存されていません（作業伝票Excelから読み込んだ案件だけ見られます）</span>'}
     ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
     <div class="card">
       <div class="o-g2"><label>得意先<input id="fC" value="${E(o.customer)}"></label><label>注文枚数<input id="fQ" inputmode="numeric" value="${E(o.qty)}"></label></div>
@@ -242,11 +242,11 @@ function vOrder(arg){
     ${!isNew&&o.updatedBy?`<span class="note">最後に保存：${E(o.updatedBy)}さん ${o.updated?new Date(o.updated).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):""}</span>`:""}
     <datalist id="oSup">${supNames().map(n=>`<option value="${E(n)}">`).join("")}</datalist>
     <datalist id="oNames">${FLOW.map(n=>`<option value="${n}">`).join("")}</datalist>
-    <div class="o-foot"><button class="btn primary" id="fSave">保存</button>${isNew?"":'<button class="btn" id="fDel" style="color:var(--warn);border-color:var(--warn)">削除</button>'}</div></div>
+    <div class="o-foot">${o.slipGrid?'<button type="button" class="btn o-slipb" id="fSlip2">📄 伝票</button>':""}<button class="btn primary" id="fSave">保存</button>${isNew?"":'<button class="btn" id="fDel" style="color:var(--warn);border-color:var(--warn)">削除</button>'}</div></div>
     ${o.slipGrid?`<aside class="o-side" aria-label="作業伝票"><div class="o-sh"><b>作業伝票「${E(o.slipGrid.name)}」</b><span><button type="button" class="btn" id="fSlipPrint">印刷・PDF</button></span></div><div class="o-sw" id="fSideW">${slipTable(o.slipGrid)}</div></aside>`:""}</div>`,
     after(){
       const cur=()=>({qty:q("#fQ").value});
-      if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);
+      if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fSideW"))fitSide();
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
@@ -344,9 +344,13 @@ function fitSide(){const w=document.getElementById("fSideW");if(!w)return;const 
   if(!w.clientWidth)return;const z=Math.min(1,(w.clientWidth-16)/t.offsetWidth);t.style.zoom=z<1?z:""}
 window.addEventListener("resize",()=>{clearTimeout(fitSide._t);fitSide._t=setTimeout(fitSide,150)});
 function showSlip(g){if(!g)return;let d=document.getElementById("oSlip");if(!d){d=document.createElement("dialog");d.id="oSlip";d.className="o-slip";document.body.appendChild(d);
-    d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close();if(e.target.closest("[data-sprint]"))printSlip(d._g)})}
+    d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-sclose]"))d.close();if(e.target.closest("[data-sprint]"))printSlip(d._g);if(e.target.closest("[data-szoom]")){d._big=!d._big;fitSlip(d)}})}
   d._g=g;
-  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><span><button type="button" class="btn" data-sprint>印刷・PDF</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div><div class="o-sw">${slipTable(g)}</div>`;d.showModal()}
+  d.innerHTML=`<div class="o-sh"><b>作業伝票「${E(g.name)}」</b><span><button type="button" class="btn o-szoom" data-szoom>拡大</button> <button type="button" class="btn" data-sprint>印刷・PDF</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div><div class="o-sw">${slipTable(g)}</div>`;d._big=false;d.showModal();fitSlip(d)}
+// スマホでは最初は横幅に合わせて全体を見せ、「拡大」で実際の大きさ（横にずらして読む）、「全体」で戻す
+function fitSlip(d){const t=d.querySelector(".o-sw table.o-st2"),zb=d.querySelector("[data-szoom]");const small=matchMedia("(max-width:700px)").matches;
+  if(zb){zb.style.display=t&&small?"":"none";zb.textContent=d._big?"全体":"拡大"}if(!t)return;
+  if(!t.dataset.w)t.dataset.w=t.style.width;if(d._big&&small){t.style.setProperty("width",t.dataset.w,"important");t.style.setProperty("font-size","12px","important")}else{t.style.removeProperty("font-size");t.style.width=t.dataset.w}}
 
 /* ---------- 資材・外注の発注と入荷 ---------- */
 let MF="未発注";
@@ -578,7 +582,7 @@ const css=document.createElement("style");css.textContent=`
 .o-sh b{font-size:15px}.o-sh span{white-space:nowrap}.o-st2{margin:0 auto}
 .o-split,.o-main{display:flex;flex-direction:column;gap:14px}.o-side{display:none}
 @media (min-width:1000px){.app.slipside{max-width:1600px}.app.slipside .o-split{display:grid;grid-template-columns:480px minmax(0,1fr);gap:20px;align-items:start}
-  .app.slipside #fSlip{display:none}.app.slipside .o-side{display:block;position:sticky;top:64px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+  .app.slipside #fSlip,.app.slipside .o-slipb{display:none}.app.slipside .o-side{display:block;position:sticky;top:64px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
   .app.slipside .o-side .o-sw{max-height:calc(100vh - 140px)}}
 .o-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .o-mrow{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}.o-mrow.o-rd{opacity:.75}
@@ -596,6 +600,8 @@ const css=document.createElement("style");css.textContent=`
 .o-ini{display:flex;gap:6px;flex-wrap:wrap}.o-ini button{min-width:48px;min-height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:800;font-size:17px;cursor:pointer}
 .o-ini button[aria-pressed="true"]{background:var(--c-shi);border-color:var(--c-shi);color:#fff}
 .o-date{font:inherit;font-weight:700;font-size:16px;text-align:left;width:100%;min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:8px 11px;cursor:pointer}.o-date.ph{color:var(--muted);font-weight:400}
+.o-foot .o-slipb{flex:0 0 auto;padding:10px 14px}.o-noslip{display:block}
+@media (max-width:999px){#oSlip{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}#oSlip .o-sw{max-height:none;height:calc(100dvh - 110px)}#oSlip .o-sh{flex-wrap:wrap}#oSlip .o-sh .btn{padding:4px 10px}}
 .o-foot{position:sticky;bottom:0;display:flex;gap:8px;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);margin-bottom:-32px;z-index:4}.o-foot .btn{flex:1;min-height:48px}
 .o-ev{font:inherit;color:inherit;text-align:left;display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;width:100%}
 .o-tag{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;color:#fff;background:var(--warn)}.o-tag.o-s{background:var(--c-shi)}.o-tag.o-p{background:var(--c-tok)}.o-tag.o-m{background:var(--kraft)}
