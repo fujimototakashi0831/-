@@ -103,6 +103,8 @@ pre.msg{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1p
 .prog{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
 .prog i{display:block;height:100%;background:var(--c-shi)}
 .now{border:2px solid var(--navy);gap:12px}
+.steps{display:flex;gap:6px;margin:2px 0 4px}.steps span{flex:1;text-align:center;font-size:13px;font-weight:700;padding:8px 4px;border-radius:10px;border:1px solid var(--line);color:var(--muted,#777);background:var(--surface)}.steps span.on{background:var(--navy);color:#fff;border-color:var(--navy)}.steps span.ok{color:var(--navy);border-color:var(--navy)}
+h2.step{margin-top:14px}
 .eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--navy)}
 .huge{font-family:var(--f-head);font-size:24px;font-weight:900;line-height:1.3;text-wrap:balance}
 .addr{font-size:16px}
@@ -275,10 +277,11 @@ const ackOf=x=>MISC.find(y=>y.id==="ack:"+x.id)||{};
 function setAck(x,o){let a=MISC.find(y=>y.id==="ack:"+x.id);if(!a){a={id:"ack:"+x.id,name:"確認："+(x.name||"")};MISC.push(a)}Object.assign(a,o)}
 const msgState=x=>{const a=ackOf(x),seen=a.rev??-1;if(x.cancelled)return seen>=(x.rev||0)?"":"cancel";if(!a.read&&!x.read)return "new";return (x.rev||0)>seen?"change":""};
 // 周回のお知らせは最新の1件だけ（送った周回は変更が多いため＝藤本さん指定）。ただし今走っている周回の変更・中止は残す
-const inboxFor=em=>{const all=MISC.filter(x=>isMsg(x)&&x.to&&x.to===em).sort((a,b)=>b.at-a.at);if(!all.length)return all;
+const msgPast=x=>!!x.date&&x.date<ymd(new Date()); // 前の日の周回はもう出さない
+const inboxFor=em=>{const all=MISC.filter(x=>isMsg(x)&&x.to&&x.to===em&&!msgPast(x)).sort((a,b)=>b.at-a.at);if(!all.length)return all;
   const out=msgState(all[0])?[all[0]]:[];const run=em===myEmail()&&typeof ROUTE!=="undefined"&&ROUTE&&ROUTE.msgId;const cur=run&&all.find(x=>x.id===run);if(cur&&cur!==all[0]&&msgState(cur))out.push(cur);return out};
 const inbox=()=>inboxFor(myEmail());
-const mySent=()=>{const em=myEmail(),t=Date.now();return MISC.filter(x=>isMsg(x)&&(x.fromEmail?x.fromEmail===em:x.from===Cloud.user)&&t-(x.changedAt||x.at)<3*864e5).sort((a,b)=>b.at-a.at)};
+const mySent=()=>{const em=myEmail(),t=Date.now();return MISC.filter(x=>isMsg(x)&&(x.fromEmail?x.fromEmail===em:x.from===Cloud.user)&&!msgPast(x)&&t-(x.changedAt||x.at)<3*864e5).sort((a,b)=>b.at-a.at)};
 const recips=()=>MISC.filter(x=>String(x.id).startsWith("sub:")&&(x.subs||[]).length).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ja"));
 const pushKey=()=>MISC.find(x=>x.id==="key:push");
 // ご意見箱 (anonymous): one row "fb:<time><random>" per opinion (time, kind, text; a reply and 対応済み are added to the same row).
@@ -421,9 +424,9 @@ function whoPickHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const ms=memb
   if(!ms.length)return `<span class="note">メンバーを選んで送るには、「✉️ 連絡」の「メンバーを追加」で登録してください。</span>`;
   return `<span class="note">${SENT?"送る相手を変えるときは、ここで選び直してください（外した人には中止のお知らせが届きます）":"メンバーから選ぶ（何人でも）"}</span><div class="seg" style="flex-wrap:wrap">${ms.map(m=>`<button type="button" data-whom="${esc(m.email)}" aria-pressed="${to.includes(m.email)}">${esc(m.name)}</button>`).join("")}</div>`}
 function sendBoxHtml(){const to=validTo(ROUTE.to);
-  if(!to.length)return `<span class="note">上の「誰に」でメンバーを選ぶと、ここから送れます。</span>`;
+  if(!to.length)return `<span class="note">上のメンバーボタンで送る相手を選ぶと、ここに「送る」ボタンが出ます。</span>`;
   const off=to.filter(e=>!((MISC.find(x=>x.id==="sub:"+e)||{}).subs||[]).length).map(memberName);
-  return `<button class="btn primary xl" id="sendR">${esc(whoNames(to))}さんに送る</button>${off.length?`<span class="note">${esc(off.join("・"))}さんはお知らせ未設定です（アプリを開くと周回が表示されます）。</span>`:""}`}
+  return `<button class="btn primary xl" id="sendR">③ ${esc(whoNames(to))}さんに送る</button>${off.length?`<span class="note">${esc(off.join("・"))}さんはお知らせ未設定です（アプリを開くと周回が表示されます）。</span>`:""}`}
 const validTo=to=>(to||[]).filter(x=>members().some(m=>m.email===x)||(SENT&&(MISC.find(y=>y.id===SENT.id)||{}).to===x));
 function newRouteMsg(em,stops,at,own){const name=memberName(em),keep=ROUTE.driver;if(own)ROUTE.driver=name;
   const m={id:"msg:"+at.toString(36)+Math.random().toString(36).slice(2,6),name:`周回 → ${name}さん`,to:em,toName:name,from:Cloud.user,fromEmail:myEmail(),at,date:ymd(new Date()),driver:ROUTE.driver,start:ROUTE.start,stops:JSON.parse(JSON.stringify(stops)),text:message(),read:false};
@@ -441,7 +444,8 @@ async function sendRoute(){const to=validTo(ROUTE.to);if(!to.length)return;
   try{await Cloud.flushNow()}catch(e){}
   let ok=0,ng=0;for(const m of sent){const r=await pushRouteMsg(m);if(r>0)ok++;else if(r<0)ng++}
   const note=ok===sent.length?"お知らせも届けました。":pushNote(sent.map(m=>m.pushSt).find(x=>x!=="ok"));
-  btn.disabled=false;btn.textContent=`${whoNames(to)}さんに送る`;toast(`${whoNames(to)}さんに送りました。${note}`)}
+  // 送った周回は相手のもの: 自分の「今日の周回」には残さない（古い周回が残って紛らわしいため）。変更・中止は「送った周回」から
+  ROUTE={driver:"",start:"",stops:[]};LASTRM=null;saveRoute();stack=[{view:"today"}];render();window.scrollTo(0,0);toast(`${whoNames(to)}さんに送りました。${note}`)}
 // 祝日 (weekday ones; 土日 are always off) and 会社独自の休日, from the company's 2027 and 2028 calendar PDFs (2027/1〜2029/1)
 const HOL_NAT={"2027-01-01":"元日","2027-01-11":"成人の日","2027-02-11":"建国記念の日","2027-02-23":"天皇誕生日","2027-03-22":"振替休日","2027-04-29":"昭和の日","2027-05-03":"憲法記念日","2027-05-04":"みどりの日","2027-05-05":"こどもの日","2027-07-19":"海の日","2027-08-11":"山の日","2027-09-20":"敬老の日","2027-09-23":"秋分の日","2027-10-11":"スポーツの日","2027-11-03":"文化の日","2027-11-23":"勤労感謝の日","2028-01-10":"成人の日","2028-02-11":"建国記念の日","2028-02-23":"天皇誕生日","2028-03-20":"春分の日","2028-05-03":"憲法記念日","2028-05-04":"みどりの日","2028-05-05":"こどもの日","2028-07-17":"海の日","2028-08-11":"山の日","2028-09-18":"敬老の日","2028-09-22":"秋分の日","2028-10-09":"スポーツの日","2028-11-03":"文化の日","2028-11-23":"勤労感謝の日","2029-01-01":"元日","2029-01-08":"成人の日"};
 const HOL_CO=["2027-04-30","2027-08-12","2027-08-13","2027-12-30","2027-12-31","2028-01-03","2028-05-01","2028-05-02","2028-08-14","2028-08-15","2029-01-02","2029-01-03","2029-01-04","2029-01-05"];
@@ -519,10 +523,19 @@ async function sendDay(t,btn){const to=(DAYTO[t]||[]).filter(e=>members().some(m
   const stops=items.map(stopOf).map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});
   const names=whoNames(to);items.forEach(x=>x.who=names);
   const keep=ROUTE,now=Date.now();ROUTE={driver:names,start:t===ymd(new Date())?(items.find(x=>x.time)?.time||""):dLabel(t)+(items.find(x=>x.time)?" "+items.find(x=>x.time).time:""),stops:items.map(stopOf)};
-  const sent=to.map((em,i)=>{const m=newRouteMsg(em,stops,now+i,to.length>1);m.date=t;return m});ROUTE=keep;sent.forEach(m=>MISC.push(m));save();
+  const sent=to.map((em,i)=>{const m=newRouteMsg(em,stops,now+i,to.length>1);m.date=t;m.fromDay=1;return m});ROUTE=keep;sent.forEach(m=>MISC.push(m));save();
   try{await Cloud.flushNow()}catch(e){}
   let ok=0;for(const m of sent){if(await pushRouteMsg(m)>0)ok++}
   delete DAYTO[t];render();toast(`${names}さんに${dLabel(t)}の周回を送りました。${ok===sent.length?"お知らせも届けました。":pushNote(sent.map(m=>m.pushSt).find(x=>x!=="ok"))}`)}
+// 予定から送った周回（その日の分）は、予定を変えたら相手にも変更・中止を届ける（古い周回が相手に残らないように）
+async function syncDaySent(t){if(!(window.Cloud&&Cloud.enabled)||!t)return;const em=myEmail();
+  const ms=MISC.filter(x=>isMsg(x)&&x.date===t&&!x.cancelled&&x.fromEmail===em&&(x.fromDay||x.date!==ymd(new Date(x.at))));if(!ms.length)return;
+  const items=schedOn(t).filter(x=>!x.done),now=Date.now();
+  const stops=items.map(stopOf).map(s=>{const o={pid:s.pid,out:s.out||"",back:s.back||""};if(s.tm)o.tm=s.tm;if(s.tmp)o.tmp=s.tmp;return o});
+  ms.forEach(x=>{x.rev=(x.rev||0)+1;x.changedAt=now;if(!items.length)x.cancelled=true;else{x.stops=stops;x.text=dayMessage(t)}});
+  save();try{await Cloud.flushNow()}catch(e){}
+  for(const x of ms)await pushTo(x.to,{title:x.cancelled?"周回が中止になりました":"周回が変更されました",body:`${Cloud.user}さんから ${dLabel(t)}の周回${x.cancelled?"は中止です":`（${stops.length}か所）`}`,tag:"route"},x);
+  toast(`${ms.map(x=>x.toName).join("・")}さんにも${items.length?"変更":"中止"}を知らせました`)}
 function startBooking(t){if(SENT)endSentEdit();
   if(BOOK){BOOK.date=t;saveRoute();return}
   const items=schedOn(t).filter(x=>!x.done);
@@ -536,7 +549,7 @@ function reserve(){
   const same=SCHED.filter(y=>y.date===t);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
   stops.forEach((st,i)=>{const it={date:t,time:ROUTE.start||"",pid:st.tmp?"":st.pid,pname:st.tmp?st.tmp.name:"",paddr:st.tmp?st.tmp.address:"",ptel:st.tmp?st.tmp.tel||"":"",pnote:st.tmp?st.tmp.note||"":"",pmap:st.tmp?st.tmp.mapLink||"":"",out:st.out||"",back:st.back||"",tm:st.tm||"",who:ROUTE.driver||"",note:"",
     id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+t+" "+sPlace(it).name;SCHED.push(it)});
-  save();endBooking();cal.sel=t;cal.ym=t.slice(0,7);stack=[{view:"today"},{view:"cal"}];render();window.scrollTo(0,0);toast(`${dLabel(t)}に${stops.length}か所を予約しました`)}
+  save();syncDaySent(t);endBooking();cal.sel=t;cal.ym=t.slice(0,7);stack=[{view:"today"},{view:"cal"}];render();window.scrollTo(0,0);toast(`${dLabel(t)}に${stops.length}か所を予約しました`)}
 function moveSched(t,id,d){const items=schedOn(t);items.forEach((x,i)=>{if(x.ord!==i){x.ord=i}});const i=items.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=items.length)return;
   items[i].ord=j;items[j].ord=i;save();render()}
 function schedTodayHtml(){
@@ -683,8 +696,8 @@ document.addEventListener("click",e=>{
   const sc=e.target.closest("[data-sentcancel]"); if(sc){if(!sc.dataset.ok){sc.dataset.ok="1";sc.textContent="もう一度押すと中止";return}cancelSent(sc.dataset.sentcancel);return}
   const mp=e.target.closest("[data-map]"); if(mp){window.open(mp.dataset.map,"_blank","noopener");return}
   const ad=e.target.closest("[data-askdone]"); if(ad){if(!ad.dataset.ok){ad.dataset.ok="1";ad.textContent="もう一度押すと消します";return}dropAsks(ad.dataset.askdone,[ad.dataset.id]);render();toast("頼まれものメモを消しました");return}
-  const sdl=e.target.closest("[data-sdel]"); if(sdl){if(!sdl.dataset.ok){sdl.dataset.ok="1";sdl.textContent="もう一度押すと消します";return}const id=sdl.dataset.sdel;SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id);save();render();toast("予約を消しました");return}
-  const dc=e.target.closest("[data-daycancel]"); if(dc){if(!dc.dataset.ok){dc.dataset.ok="1";dc.textContent="この日の予約をすべて取り消します。もう一度押してください";return}const t=dc.dataset.daycancel;const n=schedOn(t).length;schedOn(t).forEach(x=>{SCHED=SCHED.filter(y=>y.id!==x.id);markDeleted(x.id)});save();render();toast(`${dLabel(t)}の予約（${n}か所）を取り消しました`);return}
+  const sdl=e.target.closest("[data-sdel]"); if(sdl){if(!sdl.dataset.ok){sdl.dataset.ok="1";sdl.textContent="もう一度押すと消します";return}const id=sdl.dataset.sdel,dt=(SCHED.find(y=>y.id===id)||{}).date;SCHED=SCHED.filter(y=>y.id!==id);markDeleted(id);save();render();toast("予約を消しました");syncDaySent(dt);return}
+  const dc=e.target.closest("[data-daycancel]"); if(dc){if(!dc.dataset.ok){dc.dataset.ok="1";dc.textContent="この日の予約をすべて取り消します。もう一度押してください";return}const t=dc.dataset.daycancel;const n=schedOn(t).length;schedOn(t).forEach(x=>{SCHED=SCHED.filter(y=>y.id!==x.id);markDeleted(x.id)});save();render();syncDaySent(t);toast(`${dLabel(t)}の予約（${n}か所）を取り消しました`);return}
   const mo=e.target.closest("[data-msgok]"); if(mo){const x=MISC.find(y=>y.id===mo.dataset.msgok);if(x){setAck(x,{read:true,readAt:Date.now(),rev:x.rev||0});save();setBadge();render()}return}
   const po=e.target.closest("[data-pushon]"); if(po){pushOn();return}
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
@@ -702,13 +715,13 @@ function render(){
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, showBar=n>0&&(cur.view==="list"||cur.view==="partner");
   document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
-  $("#barBtn").textContent=SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`周回 ${n}か所 → 順番と積み荷を決める`;
+  $("#barBtn").textContent=SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`② ${n}か所を選択中 → 順番・積み荷を決めて送る`;
   if(SENT&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回を変更しています</span></div>`);
   if(BOOK&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${dLabel(BOOK.date)}の周回を予約しています</span><button class="mini" data-bookcancel="1">やめる</button></div>`);
 }
 $("#barBtn").onclick=()=>go("route");
 
-const APP_VER="v82";
+const APP_VER="v83";
 const VIEWS={
   ...ORD.views,
   home(){
@@ -870,11 +883,14 @@ const VIEWS={
     const tmpWire=()=>{};
     const bookDate=BOOK?`<div class="card"><label>予約する日<input id="b-date" type="date" value="${esc(BOOK.date)}"></label></div>`:"";
     const T=SENT?"送った周回を変更":BOOK?"周回を予約":"周回を組む";
-    if(!stops.length) return {title:T,html:`${bookDate}${LASTRM?`<div class="card"><div class="row"><span class="grow">「${esc((SP(LASTRM.stop)||{}).name||"")}」を削除しました</span><button class="mini" type="button" data-unrm="1">元に戻す</button></div></div>`:""}<div class="empty">まだ行き先がありません。一覧で「＋周回」を押してください。</div><button class="btn primary" id="toList">一覧へ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};$("#view").onclick=e=>{const ur=e.target.closest("[data-unrm]");if(ur&&LASTRM){ROUTE.stops.splice(0,0,LASTRM.stop);LASTRM=null;saveRoute();render();toast("元に戻しました")}};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
+    if(!stops.length) return {title:T,html:`${bookDate}${LASTRM?`<div class="card"><div class="row"><span class="grow">「${esc((SP(LASTRM.stop)||{}).name||"")}」を削除しました</span><button class="mini" type="button" data-unrm="1">元に戻す</button></div></div>`:""}<div class="steps"><span class="on">① 行き先を選ぶ</span><span>② 順番・積み荷</span><span>③ ${SENT?"送り直す":BOOK?"予約する":"送る"}</span></div><div class="empty">まず回る場所を選びます。取引先一覧で「＋周回」を押してください（押した順に並びます）。</div><button class="btn primary xl" id="toList">① 取引先一覧から選ぶ</button>${tmpAdd}`,after(){$("#toList").onclick=()=>{stack=[{view:"today"},{view:"list"}];render()};$("#view").onclick=e=>{const ur=e.target.closest("[data-unrm]");if(ur&&LASTRM){ROUTE.stops.splice(0,0,LASTRM.stop);LASTRM=null;saveRoute();render();toast("元に戻しました")}};tmpWire();if($("#b-date"))$("#b-date").onchange=e=>{BOOK.date=e.target.value;saveRoute()}}};
+    const S3=SENT?"送り直す":BOOK?"予約する":"送る";
     return {title:T,html:`${bookDate}
-      <div class="card"><div class="row"><label class="grow">誰に<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label><label class="grow">出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label></div>${whoPickHtml()}</div>
+      <div class="steps"><span class="ok">① 行き先 ✓</span><span class="on">② 順番・積み荷</span><span>③ ${S3}</span></div>
+      <h2 class="step">① 行き先（${stops.length}か所）</h2>
+      <div class="btns"><button class="btn" id="more">＋ 一覧から足す</button><button class="btn spotbtn" data-go="spot">＋ 一覧にない場所</button></div>
       ${LASTRM?`<div class="card"><div class="row"><span class="grow">「${esc((SP(LASTRM.stop)||{}).name||"")}」を削除しました</span><button class="mini" type="button" data-unrm="1">元に戻す</button></div></div>`:""}
-      <h2>回る順番（${stops.length}か所）</h2><span class="note">各行き先の「↑上へ」「↓下へ」で順番を入れ替え、「削除」で外せます。積み荷・時間は入れるとそのまま保存されます（時間は「成り行き」や「10時着」「10時までに」を選べます）。</span>
+      <h2 class="step">② 回る順番・積み荷</h2><span class="note">各行き先の「↑上へ」「↓下へ」で順番を入れ替え、「削除」で外せます。積み荷・時間は入れるとそのまま保存されます（時間は「成り行き」や「10時着」「10時までに」を選べます）。</span>
       ${stops.map((s,i)=>{const p=SP(s);return `<div class="card stop"><span class="num">${i+1}</span><div class="grow" style="display:flex;flex-direction:column;gap:8px">
         <div class="row">${p.tmp?'<span class="chip t-その他">スポット</span>':chip(p.type)}<strong class="grow">${esc(p.name)}</strong>${s.done?'<span class="chip" style="color:var(--c-shi);border:1px solid var(--c-shi)">完了</span>':""}</div>${p.tmp&&p.address?`<span class="note">${esc(p.address)}</span>`:""}
         <label>持っていく<input data-f="out" data-i="${i}" value="${esc(s.out)}" placeholder="例：校正紙、空パレット2枚"></label>
@@ -882,12 +898,19 @@ const VIEWS={
         ${tmHtml(s.tm,i)}
         <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" ${i===0?"disabled":""}>↑ 上へ</button><button type="button" data-mv="${i}" data-d="1" ${i===stops.length-1?"disabled":""}>↓ 下へ</button>${p.tmp?`<button type="button" data-map="${esc(placeUrl(p))}">地図</button>`:`<button type="button" data-go="edit" data-arg="${p.id}">編集</button>`}<button type="button" class="del" data-rm="${i}">削除</button></div>
       </div></div>`}).join("")}
-      <button class="btn" id="more">＋ 行き先を足す</button>
-      ${tmpAdd}
-      ${SENT?`<button class="btn primary xl" id="sendChg">変更を${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送る</button><button class="btn" id="sentQuit">変更をやめる</button>`:BOOK?`<button class="btn primary xl" id="reserve">この内容で ${dLabel(BOOK.date)} に予約する</button>`:`<button class="btn primary" id="goRun">この順番で今日の周回にする</button>`}
-      ${window.Cloud&&Cloud.enabled&&!BOOK&&!SENT?`<div class="card"><strong>アプリでドライバーに送る</strong><span class="note">上の「誰に」で選んだメンバーのスマホにお知らせが届き、アプリを開くとこの周回をそのまま始められます。</span>
-        <div id="sendBox" style="display:flex;flex-direction:column;gap:8px">${sendBoxHtml()}</div>
-        ${pushKey()&&pushKey().relay?"":`<span class="note">通知の送信役がまだ設定されていません。送った周回は、相手がアプリを開いたときに表示されます。</span>`}</div>`:""}
+      <h2 class="step">③ ${SENT?"誰に送り直す":BOOK?"担当と出発を決めて予約":"誰に送る"}</h2>
+      <div class="card">
+        <label>出発<input id="r-start" value="${esc(ROUTE.start)}" placeholder="${BOOK?"例：8時":"例：今日13時"}"></label>
+        ${BOOK?"":whoPickHtml()}
+        <label>${BOOK?"誰が回る":"名前（メンバー以外の人に渡すときは手で書く）"}<input id="r-driver" value="${esc(ROUTE.driver)}" placeholder="例：小林"></label>
+        ${SENT?`<button class="btn primary xl" id="sendChg">変更を${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送る</button><button class="btn" id="sentQuit">変更をやめる</button>`
+        :BOOK?`<button class="btn primary xl" id="reserve">この内容で ${dLabel(BOOK.date)} に予約する</button>`
+        :window.Cloud&&Cloud.enabled?`<div id="sendBox" style="display:flex;flex-direction:column;gap:8px">${sendBoxHtml()}</div>
+          ${pushKey()&&pushKey().relay?"":`<span class="note">通知の送信役がまだ設定されていません。送った周回は、相手がアプリを開いたときに表示されます。</span>`}
+          <span class="note">送ると、相手のスマホにお知らせが届き、アプリを開くとこの順番のまま周回を始められます。送った周回は「今日の周回」の「送った周回」から変更・中止できます。</span>
+          <button class="btn" id="goRun">送らずに自分で回る（今日の周回にする）</button>`
+        :`<button class="btn primary xl" id="goRun">この順番で今日の周回にする</button>`}
+      </div>
       <div class="card"><button class="btn" id="clear">周回を空にする</button>
         <div id="clearConfirm" hidden class="btns"><span class="note">行き先をすべて外しますか？</span><button class="btn" id="clearYes">空にする</button></div></div>`,
       after(){
@@ -1296,15 +1319,15 @@ const VIEWS={
             const same=SCHED.filter(y=>y.date===x.date);let o=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1;const by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";
             picks.forEach((k,i)=>{const it={date:x.date,time:x.time,pid:k.pid,pname:"",paddr:"",out:(k.out||"").trim(),back:(k.back||"").trim(),tm:k.tm||"",who:x.who,note:x.note,
               id:"sch:"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),by,done:false,ord:o++};it.name="【予定】"+it.date+" "+sPlace(it).name;SCHED.push(it)});
-            cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast(`${picks.length}か所の予定を保存しました`);return}
+            cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast(`${picks.length}か所の予定を保存しました`);syncDaySent(x.date);return}
           else{x.pname="";x.paddr="";if(!x.pid){toast("行き先を選んでください");return}}
           x.name="【予定】"+x.date+" "+sPlace(x).name;
           if(!editing||editing.date!==x.date){const same=SCHED.filter(y=>y.date===x.date&&(!editing||y.id!==editing.id));x.ord=same.reduce((m,y)=>Math.max(m,y.ord??same.indexOf(y)),-1)+1}
           if(!editing){x.id="sch:"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);x.by=(window.Cloud&&Cloud.enabled&&Cloud.user)||"";x.done=false;SCHED.push(x)}
           else{const live=SCHED.find(y=>y.id===editing.id);if(live)Object.assign(live,x);else SCHED.push(Object.assign(editing,x))}
-          cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast("予定を保存しました")};
+          cal.sel=x.date;cal.ym=x.date.slice(0,7);save();back();toast("予定を保存しました");syncDaySent(x.date)};
         if(editing){$("#sdel").onclick=()=>$("#sdelConfirm").hidden=false;
-          $("#sdelYes").onclick=()=>{SCHED=SCHED.filter(y=>y.id!==editing.id);markDeleted(editing.id);save();back();toast("予定を消しました")}}
+          $("#sdelYes").onclick=()=>{SCHED=SCHED.filter(y=>y.id!==editing.id);markDeleted(editing.id);save();back();toast("予定を消しました");syncDaySent(editing.date)}}
       }};
   },
   edit(id){
