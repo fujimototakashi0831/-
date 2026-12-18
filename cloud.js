@@ -111,14 +111,21 @@
     try {
       const remote = await readRows();
       const deleted = [...new Set([...remote.deleted, ...job.deleted])];
-      const out = { ...remote.map };
+      // シートが空（ほぼ空）に見えるときは、この端末が前に読んだ内容を土台にする（消えた行を書き戻す）
+      const empty = Object.keys(remote.map).length < 5 && Object.keys(lastJson).length >= 5;
+      const out = empty ? { ...lastJson, ...remote.map } : { ...remote.map };
       for (const p of job.companies) { const j = JSON.stringify(p); if (lastJson[p.id] !== j) out[p.id] = j; }
       for (const id of deleted) delete out[id];
+      // Googleの1マスは5万字まで。超える行は書かない（シートにある前の内容を残す）
+      let big = 0;
+      for (const id of Object.keys(out)) if (out[id].length > 49000) { big++; if (remote.map[id]) out[id] = remote.map[id]; else delete out[id]; }
       const rows = [["ID", "会社名", "データ（アプリが使います。直接編集しないでください）"]];
       for (const [id, j] of Object.entries(out)) { let n = ""; try { n = JSON.parse(j).name || ""; } catch (e) {} rows.push([id, n, j]); }
       rows.push(["meta:deleted", "（削除した会社）", JSON.stringify(deleted)]);
-      await call(range("A:C") + ":clear", { method: "POST", body: "{}" });
+      // 先に上から書き、成功してから下の余った行だけ消す（途中で失敗してもシートが空にならない）
       await call(range("A1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
+      await call(range("A" + (rows.length + 1) + ":C") + ":clear", { method: "POST", body: "{}" });
+      if (big) handlers.onError && handlers.onError(new Error("大きすぎて保存できない案件がありました（作業伝票の表が大きすぎます）"));
       lastJson = out;
       keepPending();
       handlers.onStatus && handlers.onStatus("saved");
@@ -148,6 +155,7 @@
       if (!enabled || !valid() || pending) return false;
       const { map, deleted } = await readRows();
       if (pending) return false;
+      if (Object.keys(map).length < 5 && Object.keys(lastJson).length >= 5) return false; // シートが空に見えるときは画面を消さない
       lastJson = { ...map };
       handlers.onSynced && handlers.onSynced(Object.values(map).map(j => JSON.parse(j)), deleted);
       return true;
