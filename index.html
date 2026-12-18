@@ -723,7 +723,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v92";
+const APP_VER="v93";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1414,7 +1414,12 @@ function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki
   while(st.length>1&&["edit","sedit","spot","naiedit","naifax","order"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
 const editing=()=>["edit","sedit","spot","naiedit","naifax","order"].includes((stack[stack.length-1]||{}).view);
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
-function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}}
+function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}healSub()}
+// このスマホがお知らせオンなのに、シートの sub:<email> 行に端末が無い（シートの復元などで消えた）ときは、開いただけで登録し直す（タップ不要）
+async function healSub(){try{const em=myEmail(),k=pushKey();if(!em||!k||!k.pub||!window.Push||!("Notification" in window)||Notification.permission!=="granted")return;
+  const cur=await Push.current();if(!cur||!cur.endpoint||(cur.pub&&cur.pub!==k.pub))return;
+  const r=MISC.find(x=>x.id==="sub:"+em);if(!r||(r.subs||[]).some(x=>x.endpoint===cur.endpoint))return;
+  r.subs=(r.subs||[]).concat({endpoint:cur.endpoint,keys:cur.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()}).slice(-4);save()}catch(e){console.error(e)}}
 async function cloudReady(r){
   if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();if(sessionStorage.getItem("torihiki-openroute")){sessionStorage.removeItem("torihiki-openroute");openRouteMsg()}else render();return}
   // The sheet is still empty: the admin loads the first data file once.

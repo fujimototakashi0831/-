@@ -59,6 +59,6 @@
     if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dec(pub) });
     return s.toJSON();
   }
-  async function current() { try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); return s ? s.toJSON() : null; } catch (e) { return null; } }
+  async function current() { try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (!s) return null; const j = s.toJSON(); if (s.options && s.options.applicationServerKey) j.pub = enc(s.options.applicationServerKey); return j; } catch (e) { return null; } }
   window.Push = { newKeys, vapid, encrypt, send, subscribe, current };
 })();
