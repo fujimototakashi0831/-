@@ -137,6 +137,7 @@ function vOrders(){
     <div class="o-sum"><div><b>${act.length}</b><span>進行中</span></div><div><b class="${wk?"o-red":""}">${wk}</b><span>7日以内の納期</span></div><div><b class="${late?"o-red":""}">${late}</b><span>納期超過</span></div></div>
     <label class="o-imp"><input type="file" id="oFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><span>📄 作業伝票（Excel）を読み込む</span><small class="o-dnd">またはファイルをここにドラッグ</small></label>
     <button class="btn" data-go="order" data-arg="new">＋ 案件を登録（手で入力）</button>
+    <button class="btn" data-go="gantt">📊 ガントチャートで見る</button>
     <input type="search" id="oQ" placeholder="得意先・物件名・送り先で検索" value="${E(LS.q)}">
     ${phOn()?'<div class="o-photos card" id="oPhotos"></div>':""}
     <div class="seg" id="oChips">${chipsHtml()}</div>
@@ -609,6 +610,76 @@ function parseSlip(book){
  const pi=o.materials.findIndex(m=>m.item==='印刷外注');o.materials.splice(pi<0?o.materials.length:pi+1,0,...extra);
  return o}
 
+/* ---------- ガントチャート（案件ごとに工程の日付を横の線で見る。PCは大きく、スマホは横向きで） ---------- */
+const GS={all:false,steps:true,w:0};            // all: 完納も出す, steps: 工程の行も出す, w: 1日の幅（0＝画面に合わせる）
+const GW=[14,22,32,44];
+const gW=()=>GS.w||(matchMedia("(min-width:1000px)").matches?32:22);
+const addD=(s,n)=>{const d=new Date(s+"T00:00:00");d.setDate(d.getDate()+n);return isoD(d)};
+const dDiff=(a,b)=>Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/864e5);
+// 工程の日付：作業は分けた記録の日付、資材は入荷（納品・加工）予定日と入荷の記録
+function gPts(m){const pts=[];
+  if(isProc(m))(m.batches||[]).forEach(b=>{if(b.date)pts.push({d:b.date,done:!!b.done,q:b.qty})});
+  else{if(m.eta)pts.push({d:m.eta,done:rowDone(m),plan:true});(m.recv||[]).forEach(r=>{if(r.date)pts.push({d:r.date,done:true,q:r.qty})})}
+  return pts.sort((a,b)=>a.d.localeCompare(b.d))}
+function gState(m,o){if(rowDone(m))return "done";const t=TODAY();if(gPts(m).some(p=>!p.done&&p.d<t))return "late";return m===curRow(o)?"now":"todo"}
+const GST={done:"完了",now:"いまの工程",todo:"これから",late:"遅れ"};
+function gLabel(m,p){const u=isProc(m)?"枚":unitOf(m);const q=p.q?" "+fmt(numOf(p.q))+u:"";
+  if(isProc(m))return (SHORT[m.item]||m.item)+(p.done?"済":"予定")+" "+md(p.d)+q;
+  if(p.plan)return (isLami(m)?"加工":isOut(m)?"納品":"入荷")+"予定 "+md(p.d);
+  return "入荷 "+md(p.d)+q}
+function gList(){return all().filter(o=>GS.all||!isDone(o)).sort((x,y)=>(x.due||"9999").localeCompare(y.due||"9999"))}
+function ganttBody(){const list=gList(),t=TODAY(),W=gW();
+  if(!list.length)return `<div class="empty">表示する案件がありません。</div>`;
+  let lo=t,hi=addD(t,14);
+  list.forEach(o=>{const ds=[o.due,...rows(o).flatMap(m=>gPts(m).map(p=>p.d))].filter(Boolean);ds.forEach(d=>{if(d<lo)lo=d;if(d>hi)hi=d})});
+  if(dDiff(lo,t)>60)lo=addD(t,-60);lo=addD(lo,-3);hi=addD(hi,4);const n=dDiff(lo,hi)+1;
+  const x=d=>dDiff(lo,d)*W;
+  // 見出し（月・日・曜日）と休日の色
+  let mon="",days="",bg="";
+  for(let i=0;i<n;i++){const d=addD(lo,i),dd=+d.slice(8,10),wd=new Date(d+"T00:00:00").getDay(),k=typeof dayKind==="function"?dayKind(d):(wd===0||wd===6?"red":"");
+    if(dd===1||i===0)mon+=`<span style="left:${i*W}px">${d.slice(0,4)!==t.slice(0,4)?d.slice(0,4)+"年":""}${+d.slice(5,7)}月</span>`;
+    days+=`<span class="${k?"g-off":""}${d===t?" g-td":""}${dd===1?" g-m1":""}" style="left:${i*W}px;width:${W}px">${dd}${W>=22?`<i>${WDS[wd]}</i>`:""}</span>`;
+    if(k)bg+=`<i class="g-hol" style="left:${i*W}px;width:${W}px"></i>`;
+    if(dd===1)bg+=`<i class="g-mline" style="left:${i*W}px"></i>`}
+  bg+=`<i class="g-today" style="left:${x(t)+W/2}px"><b>今日</b></i>`;
+  const bar=(s,e,cls,tip,txt)=>`<b class="g-bar ${cls}" style="left:${x(s)}px;width:${(dDiff(s,e)+1)*W}px" title="${E(tip)}"></b>${txt?`<em class="g-txt" style="left:${x(e)+W+3}px">${E(txt)}</em>`:""}`;
+  const body=list.map(o=>{const r=rows(o);const st=stage(o);
+    const ds=r.flatMap(m=>gPts(m).map(p=>p.d)).concat(o.due?[o.due]:[]).sort();
+    const late=o.due&&!isDone(o)&&o.due<t;
+    let ob="";if(ds.length){const s=ds[0],e=o.due&&o.due>=ds[ds.length-1]?o.due:ds[ds.length-1];ob=`<b class="g-span${isDone(o)?" done":late?" late":""}" style="left:${x(s)}px;width:${(dDiff(s,e)+1)*W}px"></b>`}
+    if(o.due)ob+=`<b class="g-due${late?" late":""}" style="left:${x(o.due)+W/2}px" title="納期 ${md(o.due)}">◆</b><em class="g-txt g-duet" style="left:${x(o.due)+W/2+10}px">納期 ${md(o.due)}${late?`（${-daysLeft(o.due)}日超過）`:""}</em>`;
+    const head=`<div class="g-row g-ord" data-gopen="${E(o.id)}"><div class="g-lab"><b>${E(o.name||"（物件名なし）")}</b><small>${E([o.customer,o.qty?fmt(numOf(o.qty))+"枚":"",st].filter(Boolean).join(" / "))}</small></div><div class="g-tl">${ob}</div></div>`;
+    if(!GS.steps)return head;
+    return head+r.map(m=>{const ps=gPts(m),gs=gState(m,o);let tl="";
+      if(ps.length){const s=ps[0].d,e=ps[ps.length-1].d;
+        tl=bar(s,e,"g-"+gs,m.item+"："+ps.map(p=>gLabel(m,p)).join("、"),ps.length===1?gLabel(m,ps[0]):gLabel(m,ps[ps.length-1])+`（ほか${ps.length-1}件）`)
+          +(ps.length>1||isProc(m)?ps.map(p=>`<b class="g-pt${p.done?" done":""}" style="left:${x(p.d)+W/2}px" title="${E(gLabel(m,p))}"></b>`).join(""):"")}
+      else tl=`<em class="g-txt g-none" style="left:${Math.max(0,x(t))+W+3}px">日付なし</em>`;
+      const pc=isProc(m)?(()=>{const tg=target(m,o),d=doneSum(m);return tg?` ${Math.min(100,Math.round(d/tg*100))}%`:""})():"";
+      return `<div class="g-row g-step" data-gopen="${E(o.id)}"><div class="g-lab"><span class="g-dot g-${gs}"></span><span class="g-nm">${E(m.item)}</span><small>${E(m.stock?"自社在庫":GST[gs])}${pc}</small></div><div class="g-tl">${tl}</div></div>`}).join("")}).join("");
+  return `<div class="g-in" style="--gw:${W}px;width:calc(var(--gl) + ${n*W}px)">
+    <div class="g-row g-hd"><div class="g-lab">案件 / 工程</div><div class="g-tl"><div class="g-mon">${mon}</div><div class="g-days">${days}</div></div></div>
+    <div class="g-bg" style="width:${n*W}px">${bg}</div>${body}</div>`}
+function ganttFit(){const w=q("#gWrap");if(!w)return;const top=w.getBoundingClientRect().top+scrollY;w.style.maxHeight=Math.max(260,innerHeight-top-10)+"px"}
+function ganttToday(){const w=q("#gWrap"),td=w&&w.querySelector(".g-today");if(!td)return;w.scrollLeft=Math.max(0,parseFloat(td.style.left)-gW()*4)}
+function ganttDraw(keep){const w=q("#gWrap");const sl=w.scrollLeft,st=w.scrollTop;w.innerHTML=ganttBody();ganttFit();if(keep){w.scrollLeft=sl;w.scrollTop=st}else ganttToday();
+  q("#gCtl").innerHTML=gCtl()}
+const gCtl=()=>`<div class="seg"><button type="button" data-gs="0" aria-pressed="${!GS.steps}">案件だけ</button><button type="button" data-gs="1" aria-pressed="${GS.steps}">工程も</button></div>
+  <div class="seg"><button type="button" data-ga="0" aria-pressed="${!GS.all}">進行中</button><button type="button" data-ga="1" aria-pressed="${GS.all}">完納も</button></div>
+  <div class="seg"><button type="button" data-gz="-1" aria-label="縮小">－</button><button type="button" data-gz="1" aria-label="拡大">＋</button><button type="button" data-gt>今日へ</button></div>`;
+let gOn=false;
+function vGantt(){return {title:"ガントチャート",wide:"gantt",html:`
+  <div class="g-rot">📱 スマホを横に向けると広く見られます</div>
+  <div class="g-ctl" id="gCtl">${gCtl()}</div>
+  <div class="g-leg"><span><i class="g-dot g-done"></i>完了</span><span><i class="g-dot g-now"></i>いまの工程</span><span><i class="g-dot g-todo"></i>これから</span><span><i class="g-dot g-late"></i>遅れ</span><span><b class="g-k">◆</b>納期</span><span><b class="g-k">●</b>済 <b class="g-k">○</b>予定</span><span class="note">行を押すと案件を開きます</span></div>
+  <div class="g-wrap" id="gWrap"></div>`,
+  after(){ganttDraw(false);
+    q("#gCtl").onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+      if(d.gs)GS.steps=d.gs==="1";else if(d.ga)GS.all=d.ga==="1";else if(d.gz){const i=GW.indexOf(gW());GS.w=GW[Math.max(0,Math.min(GW.length-1,(i<0?1:i)+ +d.gz))]}else if(d.gt!==undefined){ganttToday();return}
+      const w=q("#gWrap");const c=d.gz?(w.scrollLeft+w.clientWidth/2)/w.scrollWidth:0;ganttDraw(true);if(d.gz)w.scrollLeft=c*w.scrollWidth-w.clientWidth/2};
+    q("#gWrap").onclick=e=>{const r=e.target.closest("[data-gopen]");if(r)go("order",r.dataset.gopen)};
+    if(!gOn){gOn=true;const f=()=>{if(q("#gWrap"))setTimeout(ganttFit,150)};addEventListener("resize",f);addEventListener("orientationchange",f)}}}}
+
 /* ---------- 見た目 ---------- */
 const css=document.createElement("style");css.textContent=`
 .o-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -682,8 +753,43 @@ const css=document.createElement("style");css.textContent=`
 .calg button b.o-cd{display:block;width:6px;height:6px;border-radius:50%;background:var(--kraft)}
 .o-mat .btn{min-height:44px}
 .o-pick{border:0;border-radius:16px;padding:14px;width:min(380px,94vw);background:var(--surface);color:var(--ink);display:none;flex-direction:column;gap:8px}.o-pick[open]{display:flex}.o-pick::backdrop{background:rgba(20,15,30,.5)}
-.o-pick .calg button.out span{opacity:.35}`;
+.o-pick .calg button.out span{opacity:.35}
+.app.gantt{max-width:1600px}.app.gantt main{padding-bottom:8px;gap:8px}
+.g-rot{display:none;background:var(--c-shz-bg);color:var(--c-shz);border-radius:8px;padding:6px 10px;font-weight:700;font-size:13px;text-align:center}
+@media (orientation:portrait) and (max-width:700px){.g-rot{display:block}}
+.g-ctl{display:flex;flex-wrap:wrap;gap:6px 10px}.g-ctl .seg{flex:none}.g-ctl .seg button{min-height:36px;padding:4px 12px}
+.g-leg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--muted);align-items:center}.g-leg span{display:inline-flex;align-items:center;gap:4px}
+.g-k{color:var(--warn);font-weight:900}.g-leg .g-k{color:var(--ink)}.g-leg span:nth-child(5) .g-k{color:var(--c-gai)}
+.g-wrap{--gl:140px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@media (max-width:699px){.g-step .g-lab small{display:none}}@media (min-width:700px){.g-wrap{--gl:200px}}@media (min-width:1000px){.g-wrap{--gl:280px}}
+.g-in{position:relative;min-width:100%}
+.g-row{display:flex;min-height:30px;border-bottom:1px solid var(--line);position:relative}
+.g-lab{box-sizing:border-box;position:sticky;left:0;z-index:3;flex:0 0 var(--gl);width:var(--gl);background:var(--surface);border-right:1px solid var(--line);padding:3px 8px;font-size:12px;line-height:1.3;display:flex;flex-direction:column;justify-content:center;min-width:0;overflow:hidden}
+.g-lab b,.g-lab small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g-lab small{color:var(--muted);font-size:11px}
+.g-tl{position:relative;flex:1}
+.g-hd{position:sticky;top:0;z-index:5;background:var(--surface);min-height:0}.g-hd .g-lab{z-index:6;font-weight:700;color:var(--muted);justify-content:flex-end}
+.g-mon,.g-days{position:relative;height:18px}.g-days{height:30px}
+.g-mon span{position:absolute;top:1px;padding-left:3px;font-size:11px;font-weight:700;white-space:nowrap;border-left:1px solid var(--line)}
+.g-days span{position:absolute;top:0;text-align:center;font-size:11px;line-height:1.15;font-variant-numeric:tabular-nums;padding-top:2px}.g-days i{display:block;font-style:normal;font-size:10px;color:var(--muted)}
+.g-days .g-off,.g-days .g-off i{color:var(--c-gai)}.g-days .g-td{background:var(--navy);color:var(--on-accent);border-radius:4px}.g-days .g-td i{color:inherit}
+.g-bg{position:absolute;top:0;bottom:0;left:var(--gl);pointer-events:none;z-index:0}
+.g-hol{position:absolute;top:0;bottom:0;background:var(--c-gai-bg);opacity:.55}.g-mline{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}
+.g-today{position:absolute;top:0;bottom:0;border-left:2px solid var(--navy);z-index:2}.g-today b{display:none}
+.g-ord{background:color-mix(in srgb,var(--c-shz-bg) 55%,transparent);cursor:pointer;min-height:38px}.g-ord .g-lab{background:var(--c-shz-bg);font-size:13px}.g-ord .g-lab b{font-size:13px}
+.g-step{cursor:pointer}.g-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.g-step .g-lab{flex-direction:row;align-items:center;gap:5px;justify-content:flex-start;padding-left:14px}.g-step .g-lab small{margin-left:auto;flex:none}
+.g-row:hover .g-lab{color:var(--navy)}
+.g-bar,.g-span{position:absolute;top:50%;height:14px;margin-top:-7px;border-radius:4px;z-index:1}
+.g-span{height:8px;margin-top:-4px;background:var(--navy);opacity:.45}.g-span.done{background:var(--c-shi)}.g-span.late{background:var(--warn);opacity:.7}
+.g-bar.g-done{background:var(--c-shi)}.g-bar.g-now{background:var(--navy)}.g-bar.g-todo{background:var(--surface);border:2px solid var(--navy);box-sizing:border-box}.g-bar.g-late{background:var(--warn)}
+.g-pt{position:absolute;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--surface);border:2px solid var(--ink);z-index:2;box-sizing:border-box}.g-pt.done{background:var(--ink)}
+.g-due{position:absolute;top:50%;transform:translate(-50%,-52%);font-size:16px;line-height:1;color:var(--c-gai);z-index:2;font-style:normal}.g-due.late{color:var(--warn)}
+.g-txt{position:absolute;top:50%;transform:translateY(-50%);font-style:normal;font-size:11px;white-space:nowrap;color:var(--ink);z-index:2;pointer-events:none;text-shadow:0 0 3px var(--surface),0 0 3px var(--surface)}
+.g-duet{font-weight:700;color:var(--c-gai)}.g-none{color:var(--muted)}
+.g-dot{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;box-sizing:border-box}.g-dot.g-done{background:var(--c-shi)}.g-dot.g-now{background:var(--navy)}.g-dot.g-todo{border:2px solid var(--navy)}.g-dot.g-late{background:var(--warn)}
+@media (min-width:1000px){.g-row{min-height:34px}.g-ord{min-height:44px}.g-lab{font-size:13px}.g-ord .g-lab b{font-size:15px}.g-txt{font-size:12px}}
+@media (orientation:landscape) and (max-height:500px){.app.gantt header.top{padding-block:4px}.app.gantt main{padding-top:6px;gap:6px}.app.gantt .g-leg{display:none}.app.gantt header.top h1{font-size:15px}.g-ctl .seg button{min-height:30px;padding:2px 10px;font-size:13px}.g-row{min-height:26px}.g-ord{min-height:32px}}
+@media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide};
 })();

@@ -716,14 +716,14 @@ function render(){
   {const v=$("#view");v.onclick=null;v.oninput=null;v.onchange=null}
   $("#title").textContent=r.title; $("#view").innerHTML=r.html; r.after&&r.after();
   const n=liveStops().length, routeBar=n>0&&cur.view==="route"&&!BOOK,showBar=n>0&&(cur.view==="list"||cur.view==="partner")||routeBar;
-  document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
+  document.querySelector(".app").classList.toggle("wide",cur.view==="nai"||cur.view==="naifax");document.querySelector(".app").classList.toggle("slipside",cur.view==="order"&&!!r.side);document.querySelector(".app").classList.toggle("gantt",r.wide==="gantt");if(r.side&&ORD.fitSide)ORD.fitSide();$("#bar").hidden=!showBar; document.querySelector(".app").classList.toggle("hasbar",showBar); $("#toast").classList.toggle("up",showBar);
   $("#barBtn").textContent=routeBar?(SENT?"③ 変更を送る ↓":"③ 誰に送る ↓"):SENT?`変更 ${n}か所 → 順番と積み荷を決めて送る`:BOOK?`予約 ${n}か所 → 順番と積み荷を決めて予約`:`② ${n}か所を選択中 → 順番・積み荷を決めて送る`;
   if(SENT&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${esc((MISC.find(y=>y.id===SENT.id)||{}).toName||"")}さんに送った周回を変更しています</span></div>`);
   if(BOOK&&cur.view!=="today")$("#view").insertAdjacentHTML("afterbegin",`<div class="bookbar"><span class="grow">${dLabel(BOOK.date)}の周回を予約しています</span><button class="mini" data-bookcancel="1">やめる</button></div>`);
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v89";
+const APP_VER="v90";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
