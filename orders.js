@@ -96,7 +96,7 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
   const pl=r.map(m=>{const proc=isProc(m),dn=rowDone(m),now=m===c,s=m.status||(proc?"未着手":isLami(m)?"未加工":"未発注");let det="";
     if(proc){const t=target(m,o),d=doneSum(m);const pc=t?Math.min(100,Math.round(d/t*100)):(dn?100:0);const nx=(m.batches||[]).filter(b=>!b.done&&b.date).sort((a,b)=>a.date.localeCompare(b.date))[0];
       const pre={"梱包作業":"梱包済 ","引き上げ状況":"引き上げ済 ","発送":"発送済 "}[m.item]||"";
-      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}${BATCH_BY.includes(m.item)?(m.batches||[]).filter(b=>b.done&&(b.qty||b.by)).map(b=>`<div class="note">✓ ${b.date?md(b.date)+" ":""}${b.qty?fmt(numOf(b.qty))+"枚":""}${b.by?"（"+E(b.by)+"）":"（作業者未入力）"}</div>`).join(""):""}`}
+      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}${m.item==="内職加工"?njBox(o,false):""}${BATCH_BY.includes(m.item)?(m.batches||[]).filter(b=>b.done&&(b.qty||b.by)).map(b=>`<div class="note">✓ ${b.date?md(b.date)+" ":""}${b.qty?fmt(numOf(b.qty))+"枚":""}${b.by?"（"+E(b.by)+"）":"（作業者未入力）"}</div>`).join(""):""}`}
     else if(isLami(m)){const late=m.eta&&!dn&&m.eta<TODAY();det=`<div class="note">${E([m.spec,m.qty?"加工枚数 "+fmt(numOf(m.qty))+"枚":"",m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>${m.eta?`<div class="note${late?" o-late":""}">加工予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     else{const late=m.eta&&!dn&&m.eta<TODAY();const rv=m.recv||[];const rt=recvTarget(m,o),rs=recvSum(m),u=unitOf(m);
       det=`<div class="note">${E([m.spec,m.qty,m.supplier].filter(Boolean).join(" / "))}</div>${isRecv(m)&&rv.length?`<div class="o-pg"><i><b style="width:${rt?Math.min(100,Math.round(rs/rt*100)):100}%"></b></i><em>入荷 ${fmt(rs)}${rt?" / "+fmt(rt):""}${E(u)}</em></div>${rv.map(x=>`<div class="note">✓ ${md(x.date)} ${x.qty?fmt(numOf(x.qty))+E(u):""}${x.by?`（確認 ${E(x.by)}）`:"（確認者未入力）"}</div>`).join("")}`:""}${m.eta?`<div class="note${late?" o-late":""}">${isOut(m)?"納品":"入荷"}予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
@@ -172,9 +172,9 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
       ${pick?`<label>引き上げ先（複数選べます）</label><div class="seg o-wrap">${PICK.map(x=>`<button type="button" data-sopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input data-k="supplier" value="${E(m.supplier)}" placeholder="上から選ぶか、ほかの引き上げ先を入力">`:""}
       <label>内容</label>${specCtl(m)}${WORKER_ITEMS.includes(m.item)?workerCtl(m):""}
       <label>${ship?"発送の予定と実績（分納）":pick?"引き上げの予定と実績（分けて記録できます）":m.item==="梱包作業"?"梱包の途中経過（分けて記録できます）":"戻り・完了の記録（分けて記録できます）"}</label>
-      <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}">${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button>${BATCH_BY.includes(m.item)?`<div class="o-bby"><span>作業者</span>${MEMBERS.map(x=>`<button type="button" data-bby="${x}" aria-pressed="${String(b.by||"").split("・").includes(x)}">${x}</button>`).join("")}</div>`:""}</div>`).join("")}</div>
+      <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}"${b.nj?` data-nj="${E(b.nj)}"`:""}>${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button>${b.nj?'<span class="o-bnj">🧰 内職進捗から</span>':""}${BATCH_BY.includes(m.item)?`<div class="o-bby"><span>作業者</span>${MEMBERS.map(x=>`<button type="button" data-bby="${x}" aria-pressed="${String(b.by||"").split("・").includes(x)}">${x}</button>`).join("")}</div>`:""}</div>`).join("")}</div>
       <div class="o-bsum">${t?`<b>${doneW} ${fmt(d)}</b> / ${fmt(t)}枚${t-d>0?`（残り ${fmt(t-d)}枚）`:""}${plan?` <span class="note${d+plan>t?" o-late":""}">これからの予定 ${fmt(plan)}枚${d+plan>t?`（注文枚数より ${fmt(d+plan-t)}枚多い）`:""}</span>`:""}`:`<b>${doneW} ${fmt(d)}枚</b>`}</div>
-      <button type="button" class="btn" data-badd>＋ ${ship?"発送予定を追加":"記録を追加"}</button>`}
+      <button type="button" class="btn" data-badd>＋ ${ship?"発送予定を追加":"記録を追加"}</button>${m.item==="内職加工"?njBox(o,true):""}`}
   else if(lami)body=`<div class="o-g2"><label>加工枚数<input data-k="qty" inputmode="numeric" value="${E(m.qty)}" placeholder="${o.qty?fmt(numOf(o.qty)):"枚数"}"></label><label>加工の種類${specCtl(m)}</label></div>
     <div class="o-g2"><label>加工予定日${dateIn('data-k="eta"',m.eta,"加工予定日")}</label><span></span></div>${workerCtl(m)}`;
   else{const t=recvTarget(m,o),d=recvSum(m),u=unitOf(m);
@@ -222,6 +222,30 @@ function whoTxt(m,st){const io=isOut(m)?"納品":"入荷";
   return st==="入荷済み"?`${io}を確認した人${m.orderBy?`<span class="note">（発注 ${E(m.orderBy)}）</span>`:""}`:st==="発注済み"&&m.orderBy?`発注 ${E(m.orderBy)}<span class="note">　${io}を確認したらその人が押す</span>`:`発注した人<span class="note">　押すと発注済みになります</span>`}
 function whoRow(m,st){const cur=st==="入荷済み"?m.by:"";
   return `<input type="hidden" data-k="orderBy" value="${E(st==="未発注"?"":m.orderBy||"")}"><input type="hidden" data-k="by" value="${E(st==="入荷済み"?m.by||"":"")}"><label class="o-whol">${whoTxt(m,st)}</label>${iniB(cur,"data-by")}`}
+/* ---------- 内職進捗スケジュール（index.html の nj: 行）とのつながり。nj 行の ord に案件IDを入れる ---------- */
+const njLinked=o=>o.id&&typeof njList==="function"?njList().filter(x=>x.ord===o.id):[];
+const njLike=o=>o.id&&typeof njList==="function"&&!isDone(o)?njList().filter(x=>!x.ord&&x.st!==NJ_ST[2]&&njScore(x.item,o.name)>=4):[];
+function njBox(o,edit){const l=njLinked(o),lk=edit&&all().some(x=>x.id===o.id)?njLike(o):[];
+  const line=x=>`<div class="o-nj"><span class="chip njst s${Math.max(0,NJ_ST.indexOf(x.st))}">${E(x.st)}</span><b>${E(NJ_SHORT[x.place]||x.place)}</b> ${E(x.item)}${x.qty?" "+E(x.qty):""}${x.due1?` <span class="note">納期 ${E(x.due1)}</span>`:""}${edit?` <button type="button" class="mini" data-gonj="${E(x.id)}">開く</button>`:""}</div>`;
+  if(!edit)return l.map(line).join("");
+  return `<div class="o-njbox"><label>🧰 内職進捗スケジュール</label>${l.length?l.map(line).join(""):'<span class="note">この案件の内職はまだ依頼されていません。</span>'}
+    ${lk.map(x=>`<div class="o-nj o-njlike"><span class="note">品名が近い内職：</span><b>${E(NJ_SHORT[x.place]||x.place)}</b> ${E(x.item)}${x.qty?" "+E(x.qty):""} <button type="button" class="mini" data-linknj="${E(x.id)}">この案件とつなぐ</button></div>`).join("")}
+    ${all().some(x=>x.id===o.id)?`<button type="button" class="btn" data-newnj>🧰 内職を依頼する（内職進捗スケジュールに入れる）</button><span class="note">入力中の内容は先に「保存」してから押してください。</span>`:""}</div>`}
+// 内職の状態を案件の「内職加工」に入れる：作業先（刑務所・拘置所）、作業中、完了したら「戻り・完了の記録」に1行（nj印つき）
+function njSync(x,oldOrd){
+  const strip=o=>{const m=o&&(o.materials||[]).find(m=>m.item==="内職加工");if(m&&m.batches&&m.batches.some(b=>b.nj===x.id)){m.batches=m.batches.filter(b=>b.nj!==x.id);fixSt(m,o);o.updated=Date.now();o.updatedBy=who()}};
+  const fixSt=(m,o)=>{const t=target(m,o),d=doneSum(m);if(t&&d>=t)m.status="完了";else if(m.status==="完了"&&t&&d<t)m.status="作業中"};
+  if(oldOrd&&oldOrd!==x.ord)strip(all().find(o=>o.id===oldOrd));
+  const o=x.ord&&all().find(o=>o.id===x.ord);if(!o)return;
+  if(x.gone){strip(o);return}
+  o.materials=o.materials||[];let m=o.materials.find(m=>m.item==="内職加工"||m.item==="内職作業");
+  if(!m){m={item:"内職加工",status:"未着手",batches:[]};o.materials.push(m)}m.item="内職加工";
+  const pl=NJ_SHORT[x.place]||x.place,sup=String(m.supplier||"").split("・").map(s=>s.trim()).filter(Boolean);if(pl&&!sup.includes(pl)){sup.push(pl);m.supplier=sup.join("・")}
+  if(!m.spec&&x.work)m.spec=x.work;
+  const old=(m.batches||[]).find(b=>b.nj===x.id);m.batches=(m.batches||[]).filter(b=>b.nj!==x.id);
+  if(x.st===NJ_ST[2])m.batches.push({nj:x.id,date:old&&old.date||TODAY(),qty:x.qty?String(numOf(x.qty)||x.qty):"",done:true});
+  if(m.status==="未着手"||!m.status)m.status="作業中";fixSt(m,o);
+  o.updated=Date.now();o.updatedBy=who()}
 function vOrder(arg){
   const src=arg==="imp"?IMP:arg==="new"?null:all().find(x=>x.id===arg);
   if(arg!=="new"&&arg!=="imp"&&!src)return {title:"案件",html:'<div class="empty">この案件は見つかりません（消された可能性があります）</div>'};
@@ -240,7 +264,7 @@ function vOrder(arg){
       <label>送り先<textarea id="fDe" rows="4" placeholder="後報">${E(o.dest)}</textarea></label>
     </div>
     <h2>工程（資材・作業）</h2><span class="note">上から順に進みます。ない工程は「削除」してください。</span>
-    <div id="fMats" class="list"></div>
+    <div id="fMats" class="list"></div><div id="fNj"></div>
     <div class="seg o-wrap" id="fAdd"></div>
     <label>メモ<textarea id="fM" rows="5">${E(o.memo)}</textarea></label>
     ${imported?'<span class="note">資材と外注は「未発注」、ラミネート加工は「未加工」で入れています。進んでいるものは切り替えてください。</span>':""}
@@ -250,7 +274,7 @@ function vOrder(arg){
     <div class="o-foot">${o.slipGrid?'<button type="button" class="btn o-slipb" id="fSlip2">📄 伝票</button>':""}<button class="btn primary" id="fSave">保存</button>${isNew?"":'<button class="btn" id="fDel" style="color:var(--warn);border-color:var(--warn)">削除</button>'}</div></div>
     ${o.slipGrid?`<aside class="o-side" aria-label="作業伝票"><div class="o-sh"><b>作業伝票「${E(o.slipGrid.name)}」</b><span><button type="button" class="btn" id="fSlipPrint">印刷・PDF</button></span></div><div class="o-sw" id="fSideW">${slipTable(o.slipGrid)}</div></aside>`:""}</div>`,
     after(){
-      const cur=()=>({qty:q("#fQ").value});
+      const cur=()=>({id:o.id,name:q("#fN").value,qty:q("#fQ").value});
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fSlipFile"))q("#fSlipFile").onchange=e=>{const f=e.target.files[0];e.target.value="";reSlip(o.id,f)};
@@ -262,7 +286,7 @@ function vOrder(arg){
         r.querySelectorAll("[data-by]").forEach(x=>x.setAttribute("aria-pressed",st==="入荷済み"&&x.dataset.by===bb))};
       const readMats=()=>[...document.querySelectorAll("#fMats .o-mrow")].map(r=>{const m={};r.querySelectorAll("[data-k]").forEach(i=>m[i.dataset.k]=i.value.trim());
         m.status=pressed(r,"data-ms")?.dataset.ms;
-        if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked,...(l.querySelector("[data-bby]")?{by:[...l.querySelectorAll('[data-bby][aria-pressed="true"]')].map(x=>x.dataset.bby).join("・")}:{})}));
+        if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({...(l.dataset.nj?{nj:l.dataset.nj}:{}),date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked,...(l.querySelector("[data-bby]")?{by:[...l.querySelectorAll('[data-bby][aria-pressed="true"]')].map(x=>x.dataset.bby).join("・")}:{})}));
           if(!PST.includes(m.status))m.status="未着手";const t=target(m,cur()),d=doneSum(m);if(t&&d>=t)m.status="完了";else if(d>0&&m.status==="未着手")m.status="作業中"}
         else if(isLami(m)){if(!LST.includes(m.status))m.status="未加工"}
         else{if(!BST.includes(m.status))m.status="未発注";
@@ -270,7 +294,7 @@ function vOrder(arg){
           if(isRecv(m)){m.recv=[...r.querySelectorAll(".o-rl")].map(l=>({date:l.querySelector("[data-r=date]").value,qty:l.querySelector("[data-r=qty]").value.trim(),by:l.querySelector("[data-r=by]").value}));const t=recvTarget(m,cur()),d=recvSum(m);if(t&&d>=t)m.status="入荷済み";else if(d>0&&m.status==="未発注")m.status="発注済み"}
           else{if(m.status!=="入荷済み")m.by="";if(m.status==="未発注"||!m.orderBy)m.orderBy=undefined}}
         return m});
-      const redraw=ms=>{ms.sort((a,b)=>rank(a)-rank(b));q("#fMats").innerHTML=ms.map((m,i)=>matRow(m,i,cur())).join("");
+      const redraw=ms=>{ms.sort((a,b)=>rank(a)-rank(b));q("#fMats").innerHTML=ms.map((m,i)=>matRow(m,i,cur())).join("");q("#fNj").innerHTML=!ms.some(m=>m.item==="内職加工")&&(njLinked(o).length||njLike(o).length)?`<div class="card">${njBox(o,true)}</div>`:"";
         const have=ms.map(m=>m.item);q("#fAdd").innerHTML=FLOW.filter(x=>!have.includes(x)).concat(["その他"]).map(x=>`<button type="button" data-oadd="${x}">＋ ${x}</button>`).join("")};
       const refresh=el=>{const i=+el.dataset.i;const ms=readMats();const tmp=document.createElement("div");tmp.innerHTML=matRow(ms[i],i,cur());
         for(const c of [".o-bsum",".o-pack"]){const n=tmp.querySelector(c),x=el.querySelector(c);if(n&&x)x.innerHTML=n.innerHTML}
@@ -282,6 +306,9 @@ function vOrder(arg){
       const view=q("#view");
       view.onclick=e=>{
         const dt=e.target.closest("[data-odate]");if(dt){openPicker(dt);return}
+        const gn=e.target.closest("[data-gonj]");if(gn){go("naiedit",gn.dataset.gonj);return}
+        if(e.target.closest("[data-newnj]")){go("naiedit",o.id);return}
+        const ln=e.target.closest("[data-linknj]");if(ln){const x=MISC.find(y=>y.id===ln.dataset.linknj);if(!x)return;x.ord=o.id;x.upd=Date.now();x.updBy=Cloud.user||"";njSync(x);save();render();toast("つなぎました");return}
         const r=e.target.closest(".o-mrow");if(!r)return;const i=+r.dataset.i;
         const bb=e.target.closest("[data-bby]");if(bb){bb.setAttribute("aria-pressed",bb.getAttribute("aria-pressed")!=="true");return}
         const wb=e.target.closest("[data-wopt]");if(wb){wb.setAttribute("aria-pressed",wb.getAttribute("aria-pressed")!=="true");r.querySelector("[data-k=worker]").value=[...r.querySelectorAll('[data-wopt][aria-pressed="true"]')].map(x=>x.dataset.wopt).join("・");return}
@@ -732,6 +759,9 @@ const css=document.createElement("style");css.textContent=`
 .o-mrow{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}.o-mrow.o-rd{opacity:.75}
 .o-mh{display:flex;gap:8px;align-items:center}.o-mname{font-weight:800;font-size:16px}.o-mh .mini{flex:none;min-height:40px}
 .o-bt{display:flex;flex-direction:column;gap:6px}
+.o-bnj{grid-column:1/-1;font-size:12px;color:var(--muted);margin-top:-4px}
+.o-njbox{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.o-nj{font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.o-njlike{background:var(--bg);border-radius:6px;padding:4px 6px}
 .o-bl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto auto;gap:6px;align-items:center}
 .o-bby{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-2px 0 6px}.o-bby span{font-size:13px;color:var(--muted)}.o-bby button{font:inherit;font-size:16px;font-weight:800;min-width:40px;min-height:40px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}.o-bby button[aria-pressed="true"]{background:var(--c-shi);border-color:var(--c-shi);color:#fff}
 .o-rl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:6px;align-items:center}
@@ -791,5 +821,5 @@ const css=document.createElement("style");css.textContent=`
 @media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide,isDone,all,njSync};
 })();
