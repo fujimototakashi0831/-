@@ -266,7 +266,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了を見た時刻
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|ext):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了を見た時刻
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -296,8 +296,13 @@ const fbMine=x=>fbMineIds().includes(x.id);
 const fbNew=()=>{let seen=0;try{seen=Number(localStorage.getItem(FB_SEEN)||0)}catch(e){}return fbList().filter(x=>fbMine(x)?(x.replyAt||0)>seen:x.at>seen).length};
 // 内職（刑務所・拘置所へ頼む紙袋の手作業）: one row "nj:<time><random>" per job (place, item, qty, inDate, work, due1-3, note, st).
 // The FAX用紙（加工予定表）'s bottom 備考 is kept per place in row "njn:<place>". Everyone can read and change everything.
-const NJ_PLACES=["広島刑務所","広島拘置所"],NJ_ST=["作業中","随時引き取り","完了"],NJ_OLD={"持ち込み前":"作業中","完了":"随時引き取り","引取・出荷済み":"完了"},NJ_SHORT={"広島刑務所":"刑務所","広島拘置所":"拘置所"};
+const NJ_BASE=["広島刑務所","広島拘置所"];let NJ_PLACES=NJ_BASE.slice();const NJ_ST=["作業中","随時引き取り","完了"],NJ_OLD={"持ち込み前":"作業中","完了":"随時引き取り","引取・出荷済み":"完了"},NJ_SHORT={"広島刑務所":"刑務所","広島拘置所":"拘置所"};
 const NJ={place:"すべて",fax:"まとめて",pick:null,mode:"表"};
+// 外部の施設（B型など）：行 "ext:<依頼先>"={place,sid,url}。その依頼先の内職だけを別のスプレッドシートに入れ、施設の方はそれだけを見る（cloud.js）
+const EXTV=()=>!!(window.Cloud&&Cloud.enabled&&Cloud.extPlace); // 施設の方の「内職だけ」の画面
+const extRows=()=>MISC.filter(x=>String(x.id).startsWith("ext:")&&x.place);
+const extLink=x=>location.origin+location.pathname+"?ext="+encodeURIComponent(x.sid);
+function njPlacesNow(){NJ_PLACES=EXTV()?[Cloud.extPlace]:[...NJ_BASE,...extRows().map(x=>x.place).filter(p=>!NJ_BASE.includes(p))];NJ_PLACES.forEach(p=>{if(!NJ_SHORT[p])NJ_SHORT[p]=p})}
 const isNj=x=>String(x.id).startsWith("nj:");
 const njList=()=>MISC.filter(isNj).map(x=>{if(!x.stv2){if(NJ_OLD[x.st])x.st=NJ_OLD[x.st];if(!NJ_ST.includes(x.st))x.st=NJ_ST[0];x.stv2=1}return x}).sort((a,b)=>(a.inDate||"0").localeCompare(b.inDate||"0")||a.at-b.at);
 const njOpen=()=>njList().filter(x=>x.st!==NJ_ST[2]);
@@ -312,7 +317,7 @@ function njScore(a,b){a=njKey(a);b=njKey(b);if(!a||!b)return 0;if(a.includes(b)|
   let best=0;for(let i=0;i+best<a.length;i++){let j=i+best+1;while(j<=a.length&&b.includes(a.slice(i,j))){best=j-i;j++}}return best}
 const njOrd=x=>x&&x.ord?MISC.find(o=>o.id===x.ord):null;
 const njOrdChip=x=>{const o=njOrd(x);return o?`<span class="chip njord">📋 ${esc(o.name||"（物件名なし）")}</span>`:""};
-const njSync=(x,old)=>{try{ORD.njSync(x,old)}catch(e){console.error(e)}};
+const njSync=(x,old)=>{if(EXTV())return;try{ORD.njSync(x,old)}catch(e){console.error(e)}};
 const njIn=x=>x.inDate?`${+x.inDate.slice(5,7)}/${+x.inDate.slice(8,10)}`:"済";
 const njPid=pl=>{const p=DB.find(p=>normQ(p.name).includes(normQ(pl)))||DB.find(p=>normQ(p.name).includes(normQ(NJ_SHORT[pl]||pl)));return p&&p.id};
 // 引取に行く: put the place in 今日の周回 with "品名 数量" under 持って帰る
@@ -353,8 +358,8 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
     return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
 function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
 try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
-function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save([...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
+function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);njPlacesNow();try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save(EXTV()?MISC.filter(x=>/^(nj|njn|ext):/.test(String(x.id))):[...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
 async function ensureKey(){let k=pushKey();if(k&&k.pub&&k.jwk)return k;const nk=await Push.newKeys();if(!k){k={id:"key:push",name:"お知らせの鍵（消さないでください）",relay:""};MISC.push(k)}Object.assign(k,nk);save();return k}
 // 周回が届いた（このアカウント宛て）
 function inboxHtml(){const m=inbox();if(!m.length)return "";
@@ -712,12 +717,13 @@ document.addEventListener("click",e=>{
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
 });
 function render(){
-  if(stack[0].view!=="home")stack.unshift({view:"home"}); // メイン画面 is always the first screen; ‹戻る goes back to it
+  if(EXTV()){if(stack[0].view!=="nai"||!stack.every(x=>["nai","naiedit"].includes(x.view)))stack=[{view:"nai"}]} // 施設の方は内職の画面だけ
+  else if(stack[0].view!=="home")stack.unshift({view:"home"}); // メイン画面 is always the first screen; ‹戻る goes back to it
   const cur=stack[stack.length-1];
   try{sessionStorage.setItem("torihiki-stack-v1",JSON.stringify(stack))}catch(e){}
   $("#backSlot").innerHTML=stack.length>1?`<button class="back" id="backBtn">‹ 戻る</button>`:"";
   if(stack.length>1) $("#backBtn").onclick=back;
-  $("#homeSlot").innerHTML=cur.view!=="home"?`<button class="homebtn" id="homeBtn" aria-label="メイン画面に戻る">⌂ メイン</button>`:"";
+  $("#homeSlot").innerHTML=cur.view!=="home"&&!EXTV()?`<button class="homebtn" id="homeBtn" aria-label="メイン画面に戻る">⌂ メイン</button>`:"";
   if($("#homeBtn"))$("#homeBtn").onclick=()=>{stack=[{view:"home"}];render();window.scrollTo(0,0)};
   const r=VIEWS[cur.view](cur.arg);
   {const v=$("#view");v.onclick=null;v.oninput=null;v.onchange=null}
@@ -730,7 +736,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v94";
+const APP_VER="v95";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1145,24 +1151,35 @@ const VIEWS={
         ${x.work?`<div class="njwork">${esc(x.work)}</div>`:""}
         <div class="njmeta">${njIn(x)?`<span>持ち込み <b>${esc(njIn(x))}</b></span>`:""}${[x.due1,x.due2,x.due3].filter(Boolean).map((d,k)=>`<span>納期${k+1} <b>${esc(d)}</b></span>`).join("")}</div>
         ${x.note?`<div class="note">備考：${esc(x.note)}</div>`:""}
-        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
+        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
     return {title:"内職進捗スケジュール",html:`
-      <div class="note">広島刑務所・広島拘置所にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。</div>
-      <div class="seg" id="njpl">${["すべて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:NJ_SHORT[k]}</button>`).join("")}</div>
+      ${EXTV()?`<div class="card"><strong>${esc(Cloud.extPlace)} さま</strong><span class="note">株式会社東洋ビジネスからお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めてください。</span></div>`
+      :`<div class="note">${esc(NJ_PLACES.join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。</div>
+      <div class="seg" id="njpl">${["すべて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:esc(NJ_SHORT[k]||k)}</button>`).join("")}</div>`}
       <div class="njsum">${NJ_ST.map((s,k)=>`<div class="s${k}"><b>${s===NJ_ST[2]?fin.length:cnt(s)}</b><span>${s}</span></div>`).join("")}</div>
-      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ 新しく依頼する</button><button class="btn" data-go="naifax" data-arg="${pl==="すべて"?"まとめて":pl}">🖨 FAX用紙（加工予定表）</button></div>
+      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ ${EXTV()?"内職を入れる":"新しく依頼する"}</button>${EXTV()?"":`<button class="btn" data-go="naifax" data-arg="${NJ_BASE.includes(pl)?pl:"まとめて"}">🖨 FAX用紙（加工予定表）</button>`}</div>
       <div class="seg" id="njmode"><span class="note" style="align-self:center">表示：</span>${["表","カード"].map(k=>`<button type="button" aria-pressed="${NJ.mode===k}" data-k="${k}">${k==="表"?"一覧表（Excelのように）":"カード"}</button>`).join("")}</div>
       ${!open.length?`<div class="card"><span class="note">進行中の内職はありません。</span></div>`:NJ.mode==="表"?`<div class="njtw"><table class="njt"><thead><tr><th>状態</th><th>依頼先</th><th>品名</th><th>数量</th><th>持ち込み</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>備考</th></tr></thead><tbody>${open.map(x=>{const i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1],w=njWarn(x);
         return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
-      <span class="note">行を押すと直せます。「→」ボタンで状態を次に進めます。📋 は案件・進捗とつながっている内職です。スマホでは表を横に動かせます。</span>`:open.map(card).join("")}
+      <span class="note">行を押すと直せます。「→」ボタンで状態を次に進めます。${EXTV()?"":"📋 は案件・進捗とつながっている内職です。"}スマホでは表を横に動かせます。</span>`:open.map(card).join("")}
       ${fin.length?`<details class="card"><summary><strong>完了（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
+      ${EXTV()?"":`<details class="card"><summary><strong>🔒 外部の施設（B型など）に内職だけ見せる</strong></summary>
+        <span class="note">施設ごとに「内職だけのスプレッドシート」を作ります。施設の方はそのシートだけが共有されるので、取引先・案件・連絡などは見えません。その施設あての内職だけが施設の方に見え、施設側でも状態を進められます。</span>
+        ${extRows().map(x=>`<div class="card"><strong>${esc(x.place)}</strong>
+          <div class="btns"><button class="btn" data-copy="${esc(extLink(x))}" data-label="施設用のリンクを">🔗 施設用のリンクをコピー</button>${x.url?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">📄 シートを開く（共有する）</a>`:""}</div></div>`).join("")}
+        <span class="note"><b>施設の方を追加する手順</b><br>① 下で施設を追加（初回だけ）<br>② 「シートを開く」→右上の「共有」→施設の方のGmailを「編集者」で追加<br>③ Google Cloud の「テストユーザー」にも同じGmailを追加<br>④ 「施設用のリンク」を施設の方に送り、そのリンクから開いてホーム画面に追加してもらう<br>やめるときは ② と ③ から外せば見えなくなります。</span>
+        <div class="row"><input id="extnm" class="grow" placeholder="施設の名前（依頼先として表示）"><button class="btn primary" id="extadd" type="button">施設を追加</button></div></details>
       <details class="card"><summary class="note">Excelの内容を取り込む（最初だけ）</summary>
         <span class="note">Claudeが作った取り込みファイル（.json）を選びます。同じものは二重に入りません。</span>
-        <input type="file" id="njimp" accept=".json,application/json"></details>`,
+        <input type="file" id="njimp" accept=".json,application/json"></details>`}`,
       after(){
         $("#njmode").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.mode=b.dataset.k;render()};
-        $("#njpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.place=b.dataset.k;render()};
-        $("#njimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+        if($("#extadd"))$("#extadd").onclick=async e=>{const b=e.currentTarget,nm=$("#extnm").value.trim();if(!nm){toast("施設の名前を入れてください");return}
+          if(NJ_PLACES.includes(nm)){toast("同じ名前の依頼先があります");return}b.disabled=true;b.textContent="作っています…";
+          try{const r=await Cloud.createExt(nm);MISC.push({id:"ext:"+nm,name:"外部の施設："+nm,place:nm,sid:r.sid,url:r.url,at:Date.now(),by:Cloud.user||""});njPlacesNow();save();render();toast(`「${nm}」の内職シートを作りました。次はシートを共有してください`)}
+          catch(err){console.error(err);b.disabled=false;b.textContent="施設を追加";toast("作れませんでした："+String(err.message||err).slice(0,80))}};
+        if($("#njpl"))$("#njpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.place=b.dataset.k;render()};
+        if($("#njimp"))$("#njimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;
           try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(x=>x&&x.item&&x.place))throw new Error("形式が違います");let n=0;
             for(const x of arr){const id=x.id&&String(x.id).startsWith("nj:")?x.id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
               if(MISC.some(y=>y.id===id)||DELETED.includes(id))continue;MISC.push(Object.assign({st:NJ_ST[0],at:Date.now()},x,{id,name:"内職："+x.item,stv2:1}));n++}
@@ -1185,18 +1202,18 @@ const VIEWS={
     const fi=(k,lab,ph="",type="text")=>`<label>${lab}<input id="n-${k}" type="${type}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
     return {title:ex?"内職を直す":"内職を依頼する",html:`
       <form class="card" id="nf">
-        <strong>依頼先</strong>
-        <div class="seg" id="n-place">${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${x.place===k}" data-k="${k}">${k}</button>`).join("")}</div>
+        ${EXTV()?"":`<strong>依頼先</strong>`}
+        <div class="seg" id="n-place" ${EXTV()?"hidden":""}>${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${x.place===k}" data-k="${k}">${k}</button>`).join("")}</div>
         ${fi("item","品名","例：厳島神社 手提げ")}
         <div class="row"><div class="grow">${fi("qty","数量","例：500枚")}</div><div class="grow">${fi("inDate","持ち込み日","","date")}</div></div>
         ${fi("work","加工内容","例：2枚貼り（A・Bあり）・口・底・穴・紐")}
         <div class="row"><div class="grow">${fi("due1","納期１","例：12/21 完")}</div><div class="grow">${fi("due2","納期２")}</div><div class="grow">${fi("due3","納期３")}</div></div>
-        <span class="note">納期は「12/21 完」「随時でき次第 出荷」など、FAXに書く通りでOKです。日付を書くと近づいたら色が変わります。</span>
+        <span class="note">納期は「12/21 完」「随時でき次第 出荷」など、${EXTV()?"自由に書いてください":"FAXに書く通りでOKです"}。日付を書くと近づいたら色が変わります。</span>
         ${fi("note","備考（任意）")}
-        <strong>案件・進捗とつなぐ</strong>
+        <div ${EXTV()?"hidden":""}><strong>案件・進捗とつなぐ</strong>
         <select id="n-ord"><option value="">つながない</option>${ordOpen.map(o=>`<option value="${esc(o.id)}" ${x.ord===o.id?"selected":""}>${esc(ordName(o))}</option>`).join("")}</select>
         <div class="sugg" id="n-ordsug"></div>
-        <span class="note">つなぐと、案件の「内職加工」に依頼先（刑務所・拘置所）と状態が入り、「完了」にすると戻りの記録に数量が入ります。</span>
+        <span class="note">つなぐと、案件の「内職加工」に依頼先（刑務所・拘置所）と状態が入り、「完了」にすると戻りの記録に数量が入ります。</span></div>
         <strong>状態</strong>
         <div class="seg" id="n-st" style="flex-wrap:wrap">${NJ_ST.map(k=>`<button type="button" aria-pressed="${(x.st||NJ_ST[0])===k}" data-k="${k}">${k}</button>`).join("")}</div>
         <button class="btn primary xl" type="submit">保存</button>
@@ -1220,14 +1237,14 @@ const VIEWS={
       }};
   },
   naifax(arg){
-    if(arg&&(NJ_PLACES.includes(arg)||arg==="まとめて"))NJ.fax=arg;const pl=NJ.fax,both=pl==="まとめて";
-    const items=njList().filter(x=>both||x.place===pl).sort((a,b)=>both?NJ_PLACES.indexOf(a.place)-NJ_PLACES.indexOf(b.place):0);
+    if(arg&&(NJ_BASE.includes(arg)||arg==="まとめて"))NJ.fax=arg;const pl=NJ.fax,both=pl==="まとめて";
+    const items=njList().filter(x=>both?NJ_BASE.includes(x.place):x.place===pl).sort((a,b)=>both?NJ_BASE.indexOf(a.place)-NJ_BASE.indexOf(b.place):0);
     if(!NJ.pick||NJ.pick.pl!==pl)NJ.pick={pl,ids:items.filter(x=>x.st!==NJ_ST[2]).map(x=>x.id)};
     const sel=items.filter(x=>NJ.pick.ids.includes(x.id)),nt=njNote(pl)||{text:""};
     const today=new Date(),rows=Math.max(8,sel.length);
     const tr=x=>x?`<tr>${both?`<td>${esc(NJ_SHORT[x.place]||x.place)}</td>`:""}<td>${esc(x.item)}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td>${esc(x.work)}</td><td>${esc(x.due1)}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`:`<tr>${both?"<td></td>":""}<td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
     return {title:"FAX用紙（加工予定表）",html:`
-      <div class="seg noprint" id="fxpl">${["まとめて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="まとめて"?"まとめて（両方）":k}</button>`).join("")}</div>
+      <div class="seg noprint" id="fxpl">${["まとめて",...NJ_BASE].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="まとめて"?"まとめて（両方）":k}</button>`).join("")}</div>
       <div class="card noprint"><strong>FAXに載せる内職</strong>
         ${items.length?items.map(x=>`<label class="chk2"><input type="checkbox" data-fxi="${x.id}" ${NJ.pick.ids.includes(x.id)?"checked":""}><span>${both?`［${esc(NJ_SHORT[x.place]||x.place)}］`:""}${esc(x.item)} ${esc(x.qty)}（${esc(x.st)}）</span></label>`).join(""):`<span class="note">${both?"":pl+"の"}内職はまだありません。</span>`}
         <label>下の備考欄<textarea id="fxnote" rows="3" placeholder="例：年末は12/26までに出荷をお願いします">${esc(nt.text||"")}</textarea></label>
@@ -1435,9 +1452,9 @@ function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki
   while(st.length>1&&["edit","sedit","spot","naiedit","naifax","order"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
 const editing=()=>["edit","sedit","spot","naiedit","naifax","order"].includes((stack[stack.length-1]||{}).view);
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
-function ensureMember(){const em=myEmail();if(!em)return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}healSub()}
+function ensureMember(){const em=myEmail();if(!em||EXTV())return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}healSub()}
 // このスマホがお知らせオンなのに、シートの sub:<email> 行に端末が無い（シートの復元などで消えた）ときは、開いただけで登録し直す（タップ不要）
-async function healSub(){try{const em=myEmail(),k=pushKey();if(!em||!k||!k.pub||!window.Push||!("Notification" in window)||Notification.permission!=="granted")return;
+async function healSub(){try{const em=myEmail(),k=pushKey();if(EXTV()||!em||!k||!k.pub||!window.Push||!("Notification" in window)||Notification.permission!=="granted")return;
   const cur=await Push.current();if(!cur||!cur.endpoint||(cur.pub&&cur.pub!==k.pub))return;
   const r=MISC.find(x=>x.id==="sub:"+em);if(!r||(r.subs||[]).some(x=>x.endpoint===cur.endpoint))return;
   r.subs=(r.subs||[]).concat({endpoint:cur.endpoint,keys:cur.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()}).slice(-4);save()}catch(e){console.error(e)}}
