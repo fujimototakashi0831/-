@@ -93,11 +93,15 @@
       await call(API + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests: [{ addSheet: { properties: { title: PTAB } } }] }) });
     ptabOk = true; }
 
+  // 1マスは5万字まで：長いデータ（作業伝票の表など）は45,000字ずつC列から右（Zまで）に分けて入れる
+  const LASTCOL = "Z", CHUNK = 45000, WIDTH = 26;
+  const cells = j => { const c = []; for (let i = 0; i < j.length; i += CHUNK) c.push(j.slice(i, i + CHUNK)); return c; };
   async function readRows() {
-    const v = await call(range("A2:C"));
+    const v = await call(range("A2:" + LASTCOL));
     const map = {}; let deleted = [];
     for (const row of v.values || []) {
-      const id = row[0], d = row[2]; if (!id || !d) continue;
+      const id = row[0]; let d = row.slice(2).join(""); if (!id || !d) continue; // 長いデータはC列から右へ分けて入れてある
+      try { JSON.parse(d); } catch (e) { d = row[2] || ""; try { JSON.parse(d); } catch (e2) { continue; } } // 右の列に別の書き込みがあってもC列だけで読む
       try { if (id === "meta:deleted") deleted = JSON.parse(d) || []; else map[id] = d; } catch (e) { /* skip a broken row */ }
     }
     return { map, deleted };
@@ -116,15 +120,16 @@
       const out = empty ? { ...lastJson, ...remote.map } : { ...remote.map };
       for (const p of job.companies) { const j = JSON.stringify(p); if (lastJson[p.id] !== j) out[p.id] = j; }
       for (const id of deleted) delete out[id];
-      // Googleの1マスは5万字まで。超える行は書かない（シートにある前の内容を残す）
+      // 長すぎる行（Zまでに入りきらない）は書かない（シートにある前の内容を残す）
       let big = 0;
-      for (const id of Object.keys(out)) if (out[id].length > 49000) { big++; if (remote.map[id]) out[id] = remote.map[id]; else delete out[id]; }
-      const rows = [["ID", "会社名", "データ（アプリが使います。直接編集しないでください）"]];
-      for (const [id, j] of Object.entries(out)) { let n = ""; try { n = JSON.parse(j).name || ""; } catch (e) {} rows.push([id, n, j]); }
-      rows.push(["meta:deleted", "（削除した会社）", JSON.stringify(deleted)]);
+      for (const id of Object.keys(out)) if (out[id].length > CHUNK * (WIDTH - 2)) { big++; if (remote.map[id]) out[id] = remote.map[id]; else delete out[id]; }
+      const pad = r => { while (r.length < WIDTH) r.push(""); return r; }; // 前に長かった行の右の残りも消す
+      const rows = [pad(["ID", "会社名", "データ（アプリが使います。直接編集しないでください）"])];
+      for (const [id, j] of Object.entries(out)) { let n = ""; try { n = JSON.parse(j).name || ""; } catch (e) {} rows.push(pad([id, n, ...cells(j)])); }
+      rows.push(pad(["meta:deleted", "（削除した会社）", ...cells(JSON.stringify(deleted))]));
       // 先に上から書き、成功してから下の余った行だけ消す（途中で失敗してもシートが空にならない）
       await call(range("A1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
-      await call(range("A" + (rows.length + 1) + ":C") + ":clear", { method: "POST", body: "{}" });
+      await call(range("A" + (rows.length + 1) + ":" + LASTCOL) + ":clear", { method: "POST", body: "{}" });
       if (big) handlers.onError && handlers.onError(new Error("大きすぎて保存できない案件がありました（作業伝票の表が大きすぎます）"));
       lastJson = out;
       keepPending();
