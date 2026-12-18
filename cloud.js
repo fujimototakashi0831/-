@@ -9,7 +9,14 @@
   const C = window.TORIHIKI_CONFIG || {};
   const enabled = !!(C.clientId && C.spreadsheetId);
   const SCOPE = "https://www.googleapis.com/auth/spreadsheets openid email profile";
-  const API = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(C.spreadsheetId || "");
+  const SAPI = sid => "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid || "");
+  const API = SAPI(C.spreadsheetId);
+  // 外部の施設（B型など）用：内職の行だけを入れる別のスプレッドシート。本体のシートは施設の方には共有しない。
+  // 本体のシートの行 "ext:<依頼先>" = {place, sid}。その依頼先の内職 nj:… と FAXの備考 njn:<依頼先> はそのシートに入れる。
+  // 施設の方は ?ext=<シートID> のリンクで開く（本体のシートが読めないとき「内職だけの画面」になる）。
+  const EXTK = "torihiki-ext-v1";
+  try { const q = new URLSearchParams(location.search).get("ext"); if (q && /^[\w-]{20,}$/.test(q)) { localStorage.setItem(EXTK, q); history.replaceState(null, "", location.pathname + location.hash); } } catch (e) {}
+  let mode = "main", extSid = "", extPlace = "", extOk = {}; // extOk: sid -> 読めた（読めないシートの行は本体に入れる）
   const TAB = C.sheetName || "取引先";
   const TOK = "torihiki-gtoken-v1", STATE = "torihiki-gstate-v1", PEND = "torihiki-gpending-v1";
   // HINT = the account used last time (kept after the 1-hour token runs out), SILENT = when a no-tap sign-in was last tried
@@ -66,7 +73,7 @@
     if (!valid()) { const e = new Error("login"); e.needLogin = true; throw e; }
     const r = await fetch(url, { ...opt, headers: { Authorization: "Bearer " + tok.access, "Content-Type": "application/json", ...(opt.headers || {}) } });
     if (r.status === 401) { clearTok(); const e = new Error("login"); e.needLogin = true; throw e; }
-    if (!r.ok) throw new Error("Google " + r.status + " " + (await r.text()).slice(0, 300));
+    if (!r.ok) { const e = new Error("Google " + r.status + " " + (await r.text()).slice(0, 300)); e.status = r.status; throw e; }
     return r.json();
   }
 
@@ -79,12 +86,14 @@
     if (tok) storeTok({ ...tok, hint: user.email });
   }
 
-  async function ensureTab() {
-    const meta = await call(API + "?fields=sheets.properties.title");
+  async function ensureTab(sid) {
+    const A = SAPI(sid || C.spreadsheetId);
+    const meta = await call(A + "?fields=sheets.properties.title");
     if ((meta.sheets || []).some(s => s.properties.title === TAB)) return;
-    await call(API + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests: [{ addSheet: { properties: { title: TAB } } }] }) });
+    await call(A + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests: [{ addSheet: { properties: { title: TAB } } }] }) });
   }
-  const range = r => API + "/values/" + encodeURIComponent("'" + TAB + "'!" + r);
+  const rangeIn = (sid, r) => SAPI(sid) + "/values/" + encodeURIComponent("'" + TAB + "'!" + r);
+  const range = r => rangeIn(C.spreadsheetId, r);
   const PTAB = "写真"; let ptabOk = false;
   const prange = r => API + "/values/" + encodeURIComponent("'" + PTAB + "'!" + r);
   async function ensurePTab() { if (ptabOk) return;
@@ -96,8 +105,8 @@
   // 1マスは5万字まで：長いデータ（作業伝票の表など）は45,000字ずつC列から右（Zまで）に分けて入れる
   const LASTCOL = "Z", CHUNK = 45000, WIDTH = 26;
   const cells = j => { const c = []; for (let i = 0; i < j.length; i += CHUNK) c.push(j.slice(i, i + CHUNK)); return c; };
-  async function readRows() {
-    const v = await call(range("A2:" + LASTCOL));
+  async function readRows(sid) {
+    const v = await call(rangeIn(sid || C.spreadsheetId, "A2:" + LASTCOL));
     const map = {}; let deleted = [];
     for (const row of v.values || []) {
       const id = row[0]; let d = row.slice(2).join(""); if (!id || !d) continue; // 長いデータはC列から右へ分けて入れてある
@@ -109,33 +118,70 @@
 
   // Merge with what is on the sheet now, so one device does not wipe out another device's edits:
   // companies this device changed win; everything else is taken from the sheet.
+  // どのシートに入れる行か：外部の施設あての内職（とその施設のFAX備考）は施設のシート、ほかは本体
+  const MAIN = () => C.spreadsheetId;
+  const extOf = id => /^(nj|njn|ext):/.test(String(id));
+  function extMapOf(rows) { const m = {}; if (mode === "ext") { if (extPlace) m[extPlace] = extSid; return m; }
+    for (const p of rows) if (String(p.id).startsWith("ext:") && p.place && p.sid && extOk[p.sid] !== false) m[p.place] = p.sid; return m; }
+  function sidOf(p, m) { const id = String(p.id);
+    if (mode === "ext") return extOf(id) ? extSid : null; // 施設の端末からは内職の行だけ（ほかの行はどこにも書かない）
+    if (id.startsWith("nj:") && m[p.place]) return m[p.place];
+    if (id.startsWith("njn:") && m[id.slice(4)]) return m[id.slice(4)];
+    return MAIN(); }
+  // 本体＋施設のシートを読んで1つにまとめる（施設のシートが読めないときは本体の分だけ）
+  async function readAll() {
+    if (mode === "ext") { const r = await readRows(extSid); for (const j of Object.values(r.map)) { try { const p = JSON.parse(j); if (String(p.id).startsWith("ext:")) extPlace = p.place || extPlace; } catch (e) {} } return { map: r.map, deleted: r.deleted, parts: { [extSid]: r } }; }
+    const main = await readRows(MAIN()); const map = { ...main.map }; let deleted = [...main.deleted]; const parts = { [MAIN()]: main };
+    for (const j of Object.values(main.map)) { let p; try { p = JSON.parse(j); } catch (e) { continue; } if (!String(p.id).startsWith("ext:") || !p.sid) continue;
+      try { const r = await readRows(p.sid); extOk[p.sid] = true; parts[p.sid] = r; Object.assign(map, r.map); deleted = deleted.concat(r.deleted); } catch (e) { if (e.needLogin) throw e; extOk[p.sid] = false; console.error(e); } }
+    return { map, deleted: [...new Set(deleted)], parts };
+  }
+  async function writeRows(sid, out, deleted) {
+    const pad = r => { while (r.length < WIDTH) r.push(""); return r; }; // 前に長かった行の右の残りも消す
+    const rows = [pad(["ID", "会社名", "データ（アプリが使います。直接編集しないでください）"])];
+    for (const [id, j] of Object.entries(out)) { let n = ""; try { n = JSON.parse(j).name || ""; } catch (e) {} rows.push(pad([id, n, ...cells(j)])); }
+    rows.push(pad(["meta:deleted", "（削除した会社）", ...cells(JSON.stringify(deleted))]));
+    // 先に上から書き、成功してから下の余った行だけ消す（途中で失敗してもシートが空にならない）
+    await call(rangeIn(sid, "A1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
+    await call(rangeIn(sid, "A" + (rows.length + 1) + ":" + LASTCOL) + ":clear", { method: "POST", body: "{}" });
+  }
+
+  // Merge with what is on the sheet now, so one device does not wipe out another device's edits:
+  // companies this device changed win; everything else is taken from the sheet.
   async function flush() {
     const job = pending; pending = null; if (!job) return;
     handlers.onStatus && handlers.onStatus("saving");
     try {
-      const remote = await readRows();
-      const deleted = [...new Set([...remote.deleted, ...job.deleted])];
-      // シートが空（ほぼ空）に見えるときは、この端末が前に読んだ内容を土台にする（消えた行を書き戻す）
-      const empty = Object.keys(remote.map).length < 5 && Object.keys(lastJson).length >= 5;
-      const out = empty ? { ...lastJson, ...remote.map } : { ...remote.map };
-      for (const p of job.companies) { const j = JSON.stringify(p); if (lastJson[p.id] !== j) out[p.id] = j; }
-      for (const id of deleted) delete out[id];
-      // 長すぎる行（Zまでに入りきらない）は書かない（シートにある前の内容を残す）
-      let big = 0;
-      for (const id of Object.keys(out)) if (out[id].length > CHUNK * (WIDTH - 2)) { big++; if (remote.map[id]) out[id] = remote.map[id]; else delete out[id]; }
-      const pad = r => { while (r.length < WIDTH) r.push(""); return r; }; // 前に長かった行の右の残りも消す
-      const rows = [pad(["ID", "会社名", "データ（アプリが使います。直接編集しないでください）"])];
-      for (const [id, j] of Object.entries(out)) { let n = ""; try { n = JSON.parse(j).name || ""; } catch (e) {} rows.push(pad([id, n, ...cells(j)])); }
-      rows.push(pad(["meta:deleted", "（削除した会社）", ...cells(JSON.stringify(deleted))]));
-      // 先に上から書き、成功してから下の余った行だけ消す（途中で失敗してもシートが空にならない）
-      await call(range("A1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
-      await call(range("A" + (rows.length + 1) + ":" + LASTCOL) + ":clear", { method: "POST", body: "{}" });
+      const all = await readAll();
+      const deleted = [...new Set([...all.deleted, ...job.deleted])];
+      const m = extMapOf(mode === "ext" ? [] : job.companies);
+      const byId = {}; for (const p of job.companies) byId[p.id] = p;
+      // 施設のシートを先に、本体を最後に書く
+      const sids = [...new Set(Object.values(m))]; if (mode !== "ext") sids.push(MAIN());
+      const allOut = {}; let big = 0;
+      for (const sid of sids) {
+        const remote = all.parts[sid] || { map: {}, deleted: [] }, isMain = sid === MAIN();
+        let out = {};
+        for (const [id, j] of Object.entries(remote.map)) { const p = byId[id]; if (p && sidOf(p, m) !== sid) continue; out[id] = j; } // 別のシートへ移った行
+        if (isMain) { // シートが空（ほぼ空）に見えるときは、この端末が前に読んだ内容を土台にする（消えた行を書き戻す）
+          const lastMain = {}; for (const [id, j] of Object.entries(lastJson)) { const p = byId[id]; if (!p || sidOf(p, m) === sid) lastMain[id] = j; }
+          if (Object.keys(remote.map).length < 5 && Object.keys(lastMain).length >= 5) out = { ...lastMain, ...out }; }
+        for (const p of job.companies) { if (sidOf(p, m) !== sid) continue; const j = JSON.stringify(p);
+          // 変えた行／このシートにまだ無い内職の行（依頼先を変えた・施設のシートを作った直後）
+          if (lastJson[p.id] !== j || (!(p.id in remote.map) && extOf(p.id))) out[p.id] = j; }
+        if (!isMain) for (const p of job.companies) if (String(p.id).startsWith("ext:") && p.sid === sid) out[p.id] = JSON.stringify(p); // 施設のシートにも自分の依頼先を書いておく
+        for (const id of deleted) delete out[id];
+        // 長すぎる行（Zまでに入りきらない）は書かない（シートにある前の内容を残す）
+        for (const id of Object.keys(out)) if (out[id].length > CHUNK * (WIDTH - 2)) { big++; if (remote.map[id]) out[id] = remote.map[id]; else delete out[id]; }
+        await writeRows(sid, out, isMain ? deleted : deleted.filter(extOf));
+        Object.assign(allOut, out);
+      }
       if (big) handlers.onError && handlers.onError(new Error("大きすぎて保存できない案件がありました（作業伝票の表が大きすぎます）"));
-      lastJson = out;
+      lastJson = allOut;
       keepPending();
       handlers.onStatus && handlers.onStatus("saved");
       // a newer edit is waiting: do not put the older sheet state back on screen over it
-      if (!pending) handlers.onSynced && handlers.onSynced(Object.values(out).map(j => JSON.parse(j)), deleted);
+      if (!pending) handlers.onSynced && handlers.onSynced(Object.values(allOut).map(j => JSON.parse(j)), deleted);
     } catch (e) {
       if (e.needLogin) { pending = pending || job; keepPending(); handlers.onNeedLogin && handlers.onNeedLogin(); return; }
       pending = pending || job; keepPending(); handlers.onStatus && handlers.onStatus("error"); handlers.onError && handlers.onError(e);
@@ -144,8 +190,15 @@
 
   async function load() {
     await whoami();
-    await ensureTab();
-    const { map, deleted } = await readRows();
+    let sid = ""; try { sid = localStorage.getItem(EXTK) || ""; } catch (e) {}
+    try { await ensureTab(); mode = "main"; }
+    catch (e) {
+      // 本体のシートが読めない：施設のリンクで開いた人なら、内職のシートだけを使う
+      if (e.needLogin || !sid || !(e.status === 403 || e.status === 404)) { if (!e.needLogin && (e.status === 403 || e.status === 404)) throw new Error("このGoogleアカウント（" + user.email + "）には見る権限がありません。管理者に連絡してください"); throw e; }
+      mode = "ext"; extSid = sid;
+      try { await ensureTab(sid); } catch (e2) { if (e2.status === 403 || e2.status === 404) throw new Error("このGoogleアカウント（" + user.email + "）には見る権限がありません。東洋ビジネスに連絡してください"); throw e2; }
+    }
+    const { map, deleted } = await readAll();
     lastJson = { ...map };
     const companies = Object.values(map).map(j => JSON.parse(j));
     return { companies: companies.length ? companies : null, deleted };
@@ -158,7 +211,7 @@
     // Re-read the sheet (when the app comes back to the front), unless an edit of ours is still waiting.
     async pull() {
       if (!enabled || !valid() || pending) return false;
-      const { map, deleted } = await readRows();
+      const { map, deleted } = await readAll();
       if (pending) return false;
       if (Object.keys(map).length < 5 && Object.keys(lastJson).length >= 5) return false; // シートが空に見えるときは画面を消さない
       lastJson = { ...map };
@@ -166,6 +219,13 @@
       return true;
     },
     get signedIn() { return valid(); },
+    // 施設の方の「内職だけ」の画面のとき、その依頼先の名前（社内の人は ""）
+    get extPlace() { return mode === "ext" ? (extPlace || "（施設）") : ""; },
+    // 施設用のスプレッドシートを作る（共有は作った人がGoogleスプレッドシートの「共有」で施設の方のGmailに）
+    async createExt(place) {
+      const r = await call("https://sheets.googleapis.com/v4/spreadsheets", { method: "POST", body: JSON.stringify({ properties: { title: "東洋ビジネス 内職進捗（" + place + "）" }, sheets: [{ properties: { title: TAB } }] }) });
+      extOk[r.spreadsheetId] = true; return { sid: r.spreadsheetId, url: r.spreadsheetUrl };
+    },
     // Returns {companies, deleted} when a saved login is still valid, or null when a tap on
     // "Googleでログイン" is needed first (then call loginAndLoad from that tap).
     async start(h = {}) {
