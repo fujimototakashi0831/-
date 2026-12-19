@@ -358,7 +358,11 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
     return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
 function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
 try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
-function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);njPlacesNow();try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}}
+// 取引先の控え：会社が5件以上あるときだけ端末に残す（シートから取引先が消えても、この控えから戻せる）
+const COBK="torihiki-cobackup-v1";
+function coBackup(){try{if(DB.length>=5)localStorage.setItem(COBK,JSON.stringify(DB))}catch(e){}}
+function coSaved(){let b=[];try{b=JSON.parse(localStorage.getItem(COBK))||[]}catch(e){}return Array.isArray(b)&&b.length>=DB.length?b:DB.slice()}
+function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);njPlacesNow();try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}coBackup()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save(EXTV()?MISC.filter(x=>/^(nj|njn|ext):/.test(String(x.id))):[...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
 async function ensureKey(){let k=pushKey();if(k&&k.pub&&k.jwk)return k;const nk=await Push.newKeys();if(!k){k={id:"key:push",name:"お知らせの鍵（消さないでください）",relay:""};MISC.push(k)}Object.assign(k,nk);save();return k}
 // 周回が届いた（このアカウント宛て）
@@ -736,7 +740,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v96";
+const APP_VER="v97";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1459,7 +1463,9 @@ async function healSub(){try{const em=myEmail(),k=pushKey();if(EXTV()||!em||!k||
   const r=MISC.find(x=>x.id==="sub:"+em);if(!r||(r.subs||[]).some(x=>x.endpoint===cur.endpoint))return;
   r.subs=(r.subs||[]).concat({endpoint:cur.endpoint,keys:cur.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()}).slice(-4);save()}catch(e){console.error(e)}}
 async function cloudReady(r){
-  if(r.companies&&r.companies.some(x=>!isS(x))){DELETED=r.deleted||[];splitRows(r.companies);await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();if(sessionStorage.getItem("torihiki-openroute")){sessionStorage.removeItem("torihiki-openroute");openRouteMsg()}else render();return}
+  if(r.companies&&r.companies.some(x=>!isS(x))){const mine=EXTV()?[]:coSaved();DELETED=r.deleted||[];splitRows(r.companies);
+    // シートに取引先が（ほぼ）無いのに、この端末には残っている：端末の分をシートに書き戻す
+    if(!EXTV()&&DB.length<5){const back=mine.filter(p=>p&&p.id&&!String(p.id).includes(":")&&!DELETED.includes(p.id)&&!DB.some(x=>x.id===p.id));if(back.length>=5){DB=DB.concat(back);save();setTimeout(()=>toast(`シートに取引先が無かったので、この端末に残っていた${back.length}社を書き戻しました`),800)}}await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();if(sessionStorage.getItem("torihiki-openroute")){sessionStorage.removeItem("torihiki-openroute");openRouteMsg()}else render();return}
   // The sheet is still empty: the admin loads the first data file once.
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
   $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;

@@ -120,6 +120,9 @@
   // companies this device changed win; everything else is taken from the sheet.
   // どのシートに入れる行か：外部の施設あての内職（とその施設のFAX備考）は施設のシート、ほかは本体
   const MAIN = () => C.spreadsheetId;
+  // 取引先（会社）の行＝IDに「:」が無い行（c001・g04 など）。予定・案件・連絡などは「sch:」「ord:」…で始まる
+  const isCo = id => !String(id).includes(":");
+  const coCount = map => Object.keys(map).filter(isCo).length;
   const extOf = id => /^(nj|njn|ext):/.test(String(id));
   function extMapOf(rows) { const m = {}; if (mode === "ext") { if (extPlace) m[extPlace] = extSid; return m; }
     for (const p of rows) if (String(p.id).startsWith("ext:") && p.place && p.sid && extOk[p.sid] !== false) m[p.place] = p.sid; return m; }
@@ -166,6 +169,11 @@
         if (isMain) { // シートが空（ほぼ空）に見えるときは、この端末が前に読んだ内容を土台にする（消えた行を書き戻す）
           const lastMain = {}; for (const [id, j] of Object.entries(lastJson)) { const p = byId[id]; if (!p || sidOf(p, m) === sid) lastMain[id] = j; }
           if (Object.keys(remote.map).length < 5 && Object.keys(lastMain).length >= 5) out = { ...lastMain, ...out }; }
+        // シートの取引先が（ほぼ）消えているとき：この端末が持っている取引先を書き戻す（予定や案件の行が残っていても）
+        if (isMain && coCount(remote.map) < 5) { const back = {};
+          for (const [id, j] of Object.entries(lastJson)) if (isCo(id)) back[id] = j;
+          for (const p of job.companies) if (isCo(p.id)) back[p.id] = JSON.stringify(p);
+          if (Object.keys(back).length >= 5) for (const [id, j] of Object.entries(back)) if (!(id in out)) out[id] = j; }
         for (const p of job.companies) { if (sidOf(p, m) !== sid) continue; const j = JSON.stringify(p);
           // 変えた行／このシートにまだ無い内職の行（依頼先を変えた・施設のシートを作った直後）
           if (lastJson[p.id] !== j || (!(p.id in remote.map) && extOf(p.id))) out[p.id] = j; }
@@ -214,6 +222,7 @@
       const { map, deleted } = await readAll();
       if (pending) return false;
       if (Object.keys(map).length < 5 && Object.keys(lastJson).length >= 5) return false; // シートが空に見えるときは画面を消さない
+      if (coCount(map) < 5 && coCount(lastJson) >= 5) return false; // 取引先だけ消えて見えるときも画面を消さない
       lastJson = { ...map };
       handlers.onSynced && handlers.onSynced(Object.values(map).map(j => JSON.parse(j)), deleted);
       return true;
