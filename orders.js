@@ -120,8 +120,34 @@ function chipsHtml(){const cnt={};all().forEach(o=>{const s=stage(o);cnt[s]=(cnt
 let IMP=null; // 伝票から読み込んだ下書き
 async function impSlip(file){if(!file)return;
   if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
-  try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();await slipPrep(o.slipGrid);IMP=o;go("order","imp");toast(o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
+  try{const o=parseSlip(await readBook(await file.arrayBuffer()));o.id="ord:"+uid();await slipPrep(o.slipGrid);
+    const ex=sameOrd(o);IMP=ex?mergeSlip(ex,o):o;go("order","imp");
+    toast(ex?`同じ商品の案件「${ex.name||ex.customer}」を、変更した伝票の内容で上書きします。確認して保存してください`:o.slipSheet?`「${o.slipSheet}」（伝票発行日がいちばん新しいシート）を読み込みました。確認して保存してください`:"伝票を読み込みました。確認して保存してください")}
   catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
+/* 変更が入った作業伝票：得意先と製品名が同じ案件があれば、その案件を上書きする（進行中の案件を優先、なければ最後に更新したもの） */
+const okey=s=>String(s||"").normalize("NFKC").replace(/[\s　・()（）「」『』【】]/g,"").toLowerCase();
+function sameOrd(n){if(!okey(n.name))return null;
+  const c=all().filter(o=>okey(o.name)===okey(n.name)&&(!okey(n.customer)||!okey(o.customer)||okey(o.customer)===okey(n.customer)));
+  c.sort((a,b)=>(isDone(a)-isDone(b))||((b.updated||0)-(a.updated||0)));return c[0]||null}
+// 伝票の項目は新しい伝票で置きかえ、工程の進み具合（発注・入荷・作業・発送の記録、担当、自社在庫）は残す
+function mergeSlip(old,n){const o=JSON.parse(JSON.stringify(old)),ch=[];
+  const lab={customer:"得意先",name:"物件名",qty:"注文枚数",due:"納期（完納）",staff:"担当",shipper:"荷主",dest:"送り先"};
+  for(const k in lab){const a=String(o[k]||"").trim(),b=String(n[k]||"").trim();if(b&&a!==b){ch.push(k==="due"?`${lab[k]} ${md(a)||"なし"} → ${md(b)}`:k==="shipper"||k==="dest"?`${lab[k]}`:`${lab[k]} ${a||"なし"} → ${b}`);o[k]=b}}
+  // メモ：伝票の行は新しいものに。手で足した行（伝票にない見出しの行）は残す
+  const nm=String(n.memo||"").split("\n").filter(Boolean),heads=new Set(nm.map(l=>l.split("：")[0]).concat(["納品条件","サイズ","紙質","連量","色数","指定色","印刷場所","紐","紐長さ","底紙","ケース","サンプル","受注条件","単価","単価備考","担当者（先方）"]));
+  const keep=String(o.memo||"").split("\n").filter(l=>l.trim()&&!nm.includes(l)&&!heads.has(l.split("：")[0]));
+  const memo=nm.concat(keep).join("\n");if(memo!==String(o.memo||""))ch.push("メモ（伝票の内容）");o.memo=memo;
+  const om=rows(o).slice(),used=new Set(),out=[];
+  const prog=m=>m.stock||m.orderBy||m.by||(m.recv&&m.recv.length)||(m.batches&&m.batches.some(b=>b.done||b.nj))||!["未発注","未着手","未加工",undefined,""].includes(m.status);
+  for(const nm2 of rows(n)){let i=om.findIndex((m,j)=>!used.has(j)&&m.item===nm2.item&&(m.supplier||"")===(nm2.supplier||""));if(i<0)i=om.findIndex((m,j)=>!used.has(j)&&m.item===nm2.item);
+    if(i<0){out.push(nm2);ch.push(`＋ ${nm2.item}`);continue}used.add(i);const m=om[i];const d=[];
+    for(const k of ["spec","qty","supplier","eta"]){if(nm2[k]&&String(nm2[k])!==String(m[k]||"")){d.push(k==="eta"?`予定 ${md(m.eta)||"なし"}→${md(nm2.eta)}`:k==="qty"?`数量 ${m.qty||"なし"}→${nm2.qty}`:k==="supplier"?`発注先 ${m.supplier||"なし"}→${nm2.supplier}`:"仕様");m[k]=nm2[k]}}
+    if(nm2.batches&&nm2.batches.length){const keepB=(m.batches||[]).filter(b=>b.done||b.nj);const nb=nm2.batches.filter(b=>!keepB.some(k=>k.date===b.date&&String(k.qty)===String(b.qty)));
+      const sig=x=>(x||[]).filter(b=>!b.done&&!b.nj).map(b=>b.date+"/"+b.qty).join(",");if(sig(m.batches)!==sig(nb))d.push("予定");m.batches=keepB.concat(nb)}
+    if(d.length)ch.push(`${m.item}：${d.join("、")}`);out.push(m)}
+  om.forEach((m,j)=>{if(used.has(j))return;if(prog(m)||m.item==="内職加工")out.push(m);else ch.push(`− ${m.item}（新しい伝票にないので外しました）`)});
+  o.materials=out;o.slipGrid=n.slipGrid;o.slipSheet=n.slipSheet;o.slipCount=n.slipCount;
+  o._over={old:old.slipGrid||null,ch,fresh:n};return o}
 /* PC：作業伝票ファイルをドラッグ＆ドロップで読み込む（案件一覧の画面のどこに落としてもよい） */
 let dropOn=false;
 function dropInit(){if(dropOn)return;dropOn=true;let n=0;
@@ -252,9 +278,10 @@ function vOrder(arg){
   const imported=arg==="imp";const isNew=!src||imported;
   const o=src?JSON.parse(JSON.stringify(src)):{id:"ord:"+uid(),materials:FLOW.filter(x=>!["ケース仕入れ","底ボール仕入れ","口紙仕入れ","ラミネート加工","内職加工"].includes(x)).map(n=>({item:n,status:PROC.includes(n)?"未着手":"未発注",batches:PROC.includes(n)?[]:undefined}))};
   o.materials=rows(o);
-  return {title:imported?"伝票から読み込んだ案件":isNew?"案件を登録":"案件を編集",side:!!o.slipGrid,html:`<div class="o-split"><div class="o-main">
+  return {title:imported?(o._over?"変更した伝票で上書き":"伝票から読み込んだ案件"):isNew?"案件を登録":"案件を編集",side:!!o.slipGrid,html:`<div class="o-split"><div class="o-main">
     ${o.slipGrid?'<button type="button" class="btn" id="fSlip">📄 作業伝票を見る</button>':isNew?"":'<span class="note o-noslip">📄 この案件には作業伝票が保存されていません。下の「伝票Excelを入れ直す」で入れられます</span>'}
     ${isNew?"":`<label class="o-reslip"><input type="file" accept=".xlsx" hidden id="fSlipFile">📥 伝票Excelを入れ直す<span class="note">（作業伝票の表と製品の写真だけを新しくします。入力中の内容は保存してから）</span></label>`}
+    ${imported&&o._over?`<div class="card now o-over1"><span class="eyebrow">同じ商品の案件を上書き</span><b>「${E(o.name||o.customer)}」の案件を、変更した伝票の内容に置きかえます</b><span class="note">発注・入荷・作業・発送の記録、担当、自社在庫はそのまま残します。「保存」を押すまでは変わりません。</span>${o._over.ch.length?`<ul class="o-chg">${o._over.ch.map(x=>`<li>${E(x)}</li>`).join("")}</ul>`:'<span class="note">伝票の内容に変わったところはありませんでした（作業伝票の表だけ新しくします）。</span>'}<button type="button" class="btn" id="fNoOver">上書きしないで、別の新しい案件として入れる</button></div>`:""}
     ${imported&&o.slipSheet?`<div class="card now"><span class="eyebrow">読み込んだシート</span><b>「${E(o.slipSheet)}」</b><span class="note">作業伝票のシートが${o.slipCount}枚あったので、伝票発行日がいちばん新しいシートを読みました。</span></div>`:""}
     <div class="card">
       <div class="o-g2"><label>得意先<input id="fC" value="${E(o.customer)}"></label><label>注文枚数<input id="fQ" inputmode="numeric" value="${E(o.qty)}"></label></div>
@@ -267,7 +294,7 @@ function vOrder(arg){
     <div id="fMats" class="list"></div><div id="fNj"></div>
     <div class="seg o-wrap" id="fAdd"></div>
     <label>メモ<textarea id="fM" rows="5">${E(o.memo)}</textarea></label>
-    ${imported?'<span class="note">資材と外注は「未発注」、ラミネート加工は「未加工」で入れています。進んでいるものは切り替えてください。</span>':""}
+    ${imported&&!o._over?'<span class="note">資材と外注は「未発注」、ラミネート加工は「未加工」で入れています。進んでいるものは切り替えてください。</span>':""}
     ${!isNew&&o.updatedBy?`<span class="note">最後に保存：${E(o.updatedBy)}さん ${o.updated?new Date(o.updated).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):""}</span>`:""}
     <datalist id="oSup">${supNames().map(n=>`<option value="${E(n)}">`).join("")}</datalist>
     <datalist id="oNames">${FLOW.map(n=>`<option value="${n}">`).join("")}</datalist>
@@ -277,6 +304,7 @@ function vOrder(arg){
       const cur=()=>({id:o.id,name:q("#fN").value,qty:q("#fQ").value});
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
+      if(q("#fNoOver"))q("#fNoOver").onclick=()=>{IMP=o._over.fresh;render();scrollTo(0,0);toast("新しい案件として入れます。確認して保存してください")};
       if(q("#fSlipFile"))q("#fSlipFile").onchange=e=>{const f=e.target.files[0];e.target.value="";reSlip(o.id,f)};
       if(q("#fSideW")){fitSide();slipPlace(q("#fSideW"));slipImgs(q("#fSideW"))}if(!isNew)slipUpload(o.id);
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
@@ -346,11 +374,13 @@ function vOrder(arg){
           shipper:q("#fSh").value.trim()||"後報",dest:q("#fDe").value.trim()||"後報",materials:readMats().filter(m=>m.item),memo:q("#fM").value,updated:Date.now(),updatedBy:who()};
         if(!v.name&&!v.customer){toast("得意先か物件名を入れてください");return}
         v.name=v.name||"";v.id=o.id;const row=v;
-        const was=!imported&&src?shipDone(src):false,now=shipDone(v),newly=now&&!was;
+        const over=imported&&o._over?all().find(x=>x.id===o.id):null;delete v._over;
+        const was=!imported&&src?shipDone(src):over?shipDone(over):false,now=shipDone(v),newly=now&&!was;
+        if(over&&now&&!newly){v.shipDoneAt=over.shipDoneAt;v.shipDoneBy=over.shipDoneBy;v.shipDoneName=over.shipDoneName}
         if(newly){v.shipDoneAt=Date.now();v.shipDoneBy=myEmail();v.shipDoneName=who()}else if(!now){delete v.shipDoneAt;delete v.shipDoneBy;delete v.shipDoneName}
         DELETED=DELETED.filter(x=>x!==v.id);
         const i=MISC.findIndex(x=>x.id===v.id);if(i<0)MISC.push(row);else MISC[i]=row;
-        if(imported)IMP=null;save();back();toast("保存しました");if(newly)notifyShip(v);slipUpload(v.id)};
+        if(imported)IMP=null;save();back();toast(over?"変更した伝票の内容で上書きしました":"保存しました");if(newly)notifyShip(v);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
       if(q("#fDel"))q("#fDel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消します（元に戻せません）";return}
         MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました");if(!imported)slipPhDel(src&&src.slipGrid)};
     }}}
@@ -774,6 +804,7 @@ const css=document.createElement("style");css.textContent=`
 .o-ini{display:flex;gap:6px;flex-wrap:wrap}.o-ini button{min-width:48px;min-height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:800;font-size:17px;cursor:pointer}
 .o-ini button[aria-pressed="true"]{background:var(--c-shi);border-color:var(--c-shi);color:#fff}
 .o-date{font:inherit;font-weight:700;font-size:16px;text-align:left;width:100%;min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:8px 11px;cursor:pointer}.o-date.ph{color:var(--muted);font-weight:400}
+.o-chg{margin:2px 0 4px;padding-left:1.3em;font-size:14px;line-height:1.6}.o-chg li{margin:0}
 .o-reslip{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:14px;font-weight:700;color:var(--navy);cursor:pointer}.o-reslip .note{font-weight:400}
 .o-foot .o-slipb{flex:0 0 auto;padding:10px 14px}.o-noslip{display:block}
 @media (max-width:999px){#oSlip{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}#oSlip .o-sw{max-height:none;height:calc(100dvh - 110px)}#oSlip .o-sh{flex-wrap:wrap}#oSlip .o-sh .btn{padding:4px 10px}}
