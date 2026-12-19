@@ -192,6 +192,16 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 .chatin{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:8px 0 12px}
 .chatin textarea{flex:1;min-height:44px;max-height:140px;font-size:16px}
 .chatin .btn{flex:0 0 auto;width:auto;padding:0 18px;min-height:44px}
+.dmcam{flex:0 0 44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer}
+.dmcam2{align-self:flex-start;width:auto}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.dmsel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0}
+.dmselt{position:relative;width:72px;height:72px}.dmselt img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.dmselt button{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:#333;color:#fff;font-size:16px;cursor:pointer}
+.dmph{padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;cursor:zoom-in;max-width:220px;min-height:60px;color:var(--muted);font:inherit;font-size:13px}
+.dmph img{display:block;max-width:220px;max-height:260px;width:auto;height:auto}.dmph span{display:block;padding:18px 14px}
+.dmphdlg{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh;text-align:center}.dmphdlg::backdrop{background:rgba(0,0,0,.85)}
+.dmphdlg img{max-width:96vw;max-height:88vh;display:block;margin:0 auto}.dmphdlg .note{color:#eee;padding:6px}
 .pick{display:flex;flex-direction:column;gap:6px}
 #dmto{align-items:stretch;text-align:left}#dmto label{justify-content:flex-start;padding:6px 4px;font-size:16px}
 .tile .dmn{position:absolute;top:10px;right:10px}.tile{position:relative}
@@ -345,17 +355,41 @@ function dmMarkRead(from){const em=myEmail();if(!em||!dmUnreadFrom(from))return;
   r.seen=Object.assign({},r.seen,{[from]:Date.now()});save();setBadge()}
 // the number on a person's app icon: 周回のお知らせ + 未読の連絡
 const unreadFor=em=>inboxFor(em).length+dmUnreadFor(em)+ORD.shipNew(em).length;
-async function sendDm(toList,text){const now=Date.now(),grp=now.toString(36);
-  MISC.filter(x=>isDm(x)&&now-(x.at||0)>90*864e5).forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // 90日で消える
-  toList.forEach((to,i)=>MISC.push({id:"dm:"+grp+i+Math.random().toString(36).slice(2,5),name:`連絡 → ${memberName(to)}さん`,from:Cloud.user,fromEmail:myEmail(),to,toName:memberName(to),at:now,grp,text}));
+// ph = 写真ID の配列（先に dmUpPhotos でシートの「写真」タブへ送ったもの。相手が何人でも写真は1枚ずつ）
+async function sendDm(toList,text,ph){const now=Date.now(),grp=now.toString(36);ph=ph||[];
+  const gone=MISC.filter(x=>isDm(x)&&now-(x.at||0)>90*864e5);gone.forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // 90日で消える
+  {const keep=new Set(MISC.filter(isDm).flatMap(x=>x.ph||[]));[...new Set(gone.flatMap(x=>x.ph||[]))].filter(id=>!keep.has(id)).forEach(id=>Cloud.photoDel(id).catch(()=>{}))} // 消えた連絡の写真も消す
+  toList.forEach((to,i)=>MISC.push(Object.assign({id:"dm:"+grp+i+Math.random().toString(36).slice(2,5),name:`連絡 → ${memberName(to)}さん`,from:Cloud.user,fromEmail:myEmail(),to,toName:memberName(to),at:now,grp,text},ph.length?{ph}:{})));
   save();try{await Cloud.flushNow()}catch(e){}
-  const notes=await Promise.all(toList.map(to=>pushTo(to,{title:`${Cloud.user}さんから連絡`,body:text.slice(0,80),tag:"dm:"+myEmail()})));
+  const body=(ph.length?`📷 写真${ph.length>1?ph.length+"枚":""}${text?"　":""}`:"")+text;
+  const notes=await Promise.all(toList.map(to=>pushTo(to,{title:`${Cloud.user}さんから連絡`,body:body.slice(0,80),tag:"dm:"+myEmail()})));
   return notes.every(n=>n.startsWith("お知らせも"))?"お知らせも届けました。":"相手がアプリを開くと表示されます。"}
+/* 連絡の写真。画像はシートの「写真」タブに1枚1行（工程名＝「連絡」）。連絡の行には写真ID(ph)だけ入れる */
+const DM_PH="連絡",DMPH={},DMSEL={}; // DMPH: 写真ID→画像(data URL), DMSEL: 送る前に選んだ写真（画面を描き直しても残す）
+const dmLine=x=>{const t=String(x.text||"").split("\n")[0];return (x.ph&&x.ph.length?"📷 写真"+(t?"　":""):"")+t};
+async function dmPick(input,key){const fs=[...input.files].slice(0,6);input.value="";if(!fs.length)return;const l=DMSEL[key]=DMSEL[key]||[];
+  if(l.length+fs.length>6)toast("写真は1回に6枚までです");
+  for(const f of fs.slice(0,6-l.length)){try{l.push(await ORD.phShrink(f))}catch(e){console.error(e);toast("この写真は読み込めませんでした")}}dmSelPaint(key)}
+function dmSelPaint(key){const el=$("#dmsel");if(!el)return;const l=DMSEL[key]||[];el.hidden=!l.length;
+  el.innerHTML=l.map((d,i)=>`<span class="dmselt"><img src="${d}" alt="送る写真${i+1}"><button type="button" data-dmx="${i}" aria-label="この写真を外す">×</button></span>`).join("")+(l.length?`<span class="note">${l.length}枚の写真を送ります</span>`:"");
+  el.onclick=e=>{const b=e.target.closest("[data-dmx]");if(!b)return;l.splice(+b.dataset.dmx,1);dmSelPaint(key)}}
+async function dmUpPhotos(list){const ids=[];for(const d of list){const id=await Cloud.photoAdd("",DM_PH,d);DMPH[id]=d;ids.push(id)}return ids}
+let DMPL=null;const dmPhList=async fresh=>{if(fresh||!DMPL||Date.now()-DMPL.t>30000)DMPL={t:Date.now(),p:Cloud.photoList()};try{return await DMPL.p}catch(e){DMPL=null;throw e}};
+const dmPhHtml=x=>(x.ph||[]).map(id=>`<button type="button" class="dmph" data-dmph="${esc(id)}" aria-label="写真を大きく見る">${DMPH[id]?`<img src="${DMPH[id]}" alt="写真">`:"<span>📷 読み込み中…</span>"}</button>`).join("");
+async function dmPhLoad(){const els=[...document.querySelectorAll(".dmph")].filter(b=>!DMPH[b.dataset.dmph]&&!b.dataset.busy);if(!els.length)return;els.forEach(b=>b.dataset.busy="1");
+  let l;try{l=await dmPhList(false);if(els.some(b=>!l.find(p=>p.id===b.dataset.dmph)))l=await dmPhList(true)}catch(e){console.error(e);els.forEach(b=>{b.firstElementChild.textContent="📷 読み込めませんでした";delete b.dataset.busy});return}
+  for(const id of new Set(els.map(b=>b.dataset.dmph))){const p=l.find(y=>y.id===id);let d="";
+    if(p){try{d=await Cloud.photoGet(p)}catch(e){console.error(e)}}
+    if(/^data:image\//.test(d))DMPH[id]=d;
+    document.querySelectorAll(`.dmph[data-dmph="${id}"]`).forEach(b=>{delete b.dataset.busy;if(DMPH[id])b.innerHTML=`<img src="${DMPH[id]}" alt="写真">`;else b.firstElementChild.textContent=p?"📷 読み込めませんでした":"📷 写真は消えています"})}}
+function dmPhView(id){if(!DMPH[id])return;let d=$("#dmPhDlg");
+  if(!d){d=document.createElement("dialog");d.id="dmPhDlg";d.className="dmphdlg";document.body.appendChild(d);d.addEventListener("click",()=>d.close())}
+  d.innerHTML=`<img src="${DMPH[id]}" alt="写真"><div class="note">画面を押すと閉じます（長押しで保存できます）</div>`;d.showModal()}
 function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEmail(),sn=dmSeenRow(em).seen||{};
   const un=MISC.filter(x=>isDm(x)&&x.to===em&&x.at>(sn[x.fromEmail]||0));if(!un.length)return "";
   const by={};un.forEach(x=>{(by[x.fromEmail]=by[x.fromEmail]||[]).push(x)});
   return `<div class="card now"><span class="eyebrow">新しい連絡（${un.length}件）</span>${Object.entries(by).map(([f,l])=>{const last=l.sort((a,b)=>b.at-a.at)[0];
-    return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(last.text.split("\\n")[0])}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
+    return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(dmLine(last))}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
 function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
 try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 // 取引先の控え：会社が5件以上あるときだけ端末に残す（シートから取引先が消えても、この控えから戻せる）
@@ -740,7 +774,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v97";
+const APP_VER="v98";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1051,7 +1085,7 @@ const VIEWS={
       <div class="note">相手を選んで短い連絡を送れます。相手のスマホにお知らせとアイコンの数字（バッジ）が出ます。</div>
       <button class="btn primary xl" data-go="dmsend">✉️ 何人かを選んで送る</button>
       <div class="pick">${rows.length?rows.map(({m,last,n})=>`<button type="button" class="dmrow" data-go="chat" data-arg="${esc(m.email)}"><span class="av">${esc(String(m.name||"?").slice(0,1))}</span>
-        <span class="grow"><strong>${esc(m.name)}さん</strong><div class="sub">${last?(last.fromEmail===em?"あなた：":"")+esc(last.text.split("\n")[0]):(m.subs||[]).length?"まだ連絡はありません":"お知らせ未設定（アプリを開くと見えます）"}</div></span>
+        <span class="grow"><strong>${esc(m.name)}さん</strong><div class="sub">${last?(last.fromEmail===em?"あなた：":"")+esc(dmLine(last)):(m.subs||[]).length?"まだ連絡はありません":"お知らせ未設定（アプリを開くと見えます）"}</div></span>
         ${last?`<span class="note" style="flex:0 0 auto">${dt(last.at)}</span>`:""}${n?`<span class="dmn">${n}</span>`:""}</button>`).join(""):`<div class="card"><span class="note">まだほかのメンバーがいません。下の「メンバーを追加」でGoogleのメールアドレスを入れると、すぐに送れます。</span></div>`}</div>
       <details class="card" ${rows.length?"":"open"}><summary><strong>メンバーを追加（アプリをまだ開いていない人）</strong></summary>
         <form id="memf" class="pick"><label>Googleのメールアドレス<input id="memE" type="email" autocomplete="off" placeholder="例：taro@gmail.com"></label>
@@ -1067,18 +1101,22 @@ const VIEWS={
     const em=myEmail(),l=dmWith(other),name=memberName(other),r=MISC.find(x=>x.id==="sub:"+other),seenTo=(dmSeenRow(other).seen||{})[em]||0;
     let lastDay="";const DKEY="torihiki-dmdraft-"+other;
     const items=l.map(x=>{const d=new Date(x.at),day=`${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）`;const head=day!==lastDay?`<div class="day">${day}</div>`:"";lastDay=day;const me=x.fromEmail===em;
-      return head+`<div class="bub ${me?"me":"you"}"><div class="t">${esc(x.text)}</div><div class="m">${me&&seenTo>=x.at?"既読　":""}${hhmm(x.at)}</div></div>`}).join("");
+      return head+`<div class="bub ${me?"me":"you"}">${dmPhHtml(x)}${x.text?`<div class="t">${esc(x.text)}</div>`:""}<div class="m">${me&&seenTo>=x.at?"既読　":""}${hhmm(x.at)}</div></div>`}).join("");
     return {title:`${name}さん`,html:`
       ${r&&!(r.subs||[]).length?`<div class="note">${esc(name)}さんはお知らせを受け取る設定がまだです。アプリを開いたときに表示されます。</div>`:""}
       <div class="chat" id="chat">${items||`<div class="note" style="text-align:center">${esc(name)}さんへの最初の連絡を送りましょう</div>`}</div>
-      <form class="chatin" id="chatf"><textarea id="chatt" rows="1" placeholder="メッセージ">${esc(localStorage.getItem(DKEY)||"")}</textarea><button class="btn primary" type="submit">送る</button></form>`,
+      <div class="dmsel" id="dmsel" hidden></div>
+      <form class="chatin" id="chatf"><label class="dmcam" title="写真を送る"><input type="file" accept="image/*" multiple hidden id="chatph"><span aria-hidden="true">📷</span><span class="vh">写真を送る</span></label><textarea id="chatt" rows="1" placeholder="メッセージ">${esc(localStorage.getItem(DKEY)||"")}</textarea><button class="btn primary" type="submit">送る</button></form>`,
       after(){dmMarkRead(other);const ta=$("#chatt");
         const fit=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,140)+"px"};fit();
         ta.oninput=()=>{fit();try{localStorage.setItem(DKEY,ta.value)}catch(e){}};
         window.scrollTo(0,document.body.scrollHeight);
-        $("#chatf").onsubmit=async e=>{e.preventDefault();const text=ta.value.trim();if(!text)return;const b=e.target.querySelector("button");b.disabled=true;
+        $("#chat").onclick=e=>{const b=e.target.closest(".dmph");if(b)dmPhView(b.dataset.dmph)};dmPhLoad();
+        dmSelPaint(other);$("#chatph").onchange=e=>dmPick(e.target,other).then(()=>window.scrollTo(0,document.body.scrollHeight));
+        $("#chatf").onsubmit=async e=>{e.preventDefault();const text=ta.value.trim(),sel=(DMSEL[other]||[]).slice();if(!text&&!sel.length)return;const b=e.target.querySelector('[type="submit"]');b.disabled=true;
+          let ph=[];if(sel.length){b.textContent="送信中…";toast("写真を送っています…");try{ph=await dmUpPhotos(sel)}catch(err){console.error(err);toast("写真を送れませんでした。電波のよい所でもう一度お試しください");b.disabled=false;b.textContent="送る";return}delete DMSEL[other]}
           try{localStorage.removeItem(DKEY)}catch(e){}ta.value="";
-          const p=sendDm([other],text);render();window.scrollTo(0,document.body.scrollHeight);const note=await p;if(note!=="お知らせも届けました。")toast(note)}}};
+          const p=sendDm([other],text,ph);render();window.scrollTo(0,document.body.scrollHeight);const note=await p;if(note!=="お知らせも届けました。")toast(note)}}};
   },
   dmsend(){
     const ms=members(),D="torihiki-dmsend-v1";let st={to:[],text:""};try{st=JSON.parse(localStorage.getItem(D))||st}catch(e){}
@@ -1088,15 +1126,18 @@ const VIEWS={
         <div class="pick" id="dmto">${ms.length?ms.map(m=>`<label class="chk2"><input type="checkbox" value="${esc(m.email)}" ${st.to.includes(m.email)?"checked":""}><span>${esc(m.name)}さん${(m.subs||[]).length?"":'<span class="note">（お知らせ未設定）</span>'}</span></label>`).join(""):`<span class="note">まだほかのメンバーがいません。</span>`}</div>
         ${ms.length>2?`<button type="button" class="link" id="dmall">全員を選ぶ</button>`:""}
         <label>連絡<textarea id="dmt" rows="4" placeholder="例：明日の朝、倉庫に寄ってから出発してください">${esc(st.text)}</textarea></label>
+        <label class="btn dmcam2"><input type="file" accept="image/*" multiple hidden id="dmph">📷 写真をつける</label>
+        <div class="dmsel" id="dmsel" hidden></div>
         <span class="note">相手ごとに、1対1の連絡として届きます（返事は送った人にだけ届きます）。</span>
         <button class="btn primary xl" type="submit">送る</button>
       </form>`,
       after(){const keep=()=>{st.to=[...document.querySelectorAll("#dmto input:checked")].map(x=>x.value);st.text=$("#dmt").value;try{localStorage.setItem(D,JSON.stringify(st))}catch(e){}};
-        $("#dmto").onchange=keep;$("#dmt").oninput=keep;
+        $("#dmto").onchange=keep;$("#dmt").oninput=keep;dmSelPaint("*");$("#dmph").onchange=e=>dmPick(e.target,"*");
         if($("#dmall"))$("#dmall").onclick=()=>{document.querySelectorAll("#dmto input").forEach(x=>x.checked=true);keep()};
-        $("#dmf").onsubmit=async e=>{e.preventDefault();keep();const text=st.text.trim();if(!st.to.length){toast("送る相手を選んでください");return}if(!text){toast("連絡を書いてください");return}
+        $("#dmf").onsubmit=async e=>{e.preventDefault();keep();const text=st.text.trim(),sel=(DMSEL["*"]||[]).slice();if(!st.to.length){toast("送る相手を選んでください");return}if(!text&&!sel.length){toast("連絡を書くか、写真をつけてください");return}
           const b=e.target.querySelector('[type="submit"]');b.disabled=true;b.textContent="送っています…";
-          const to=st.to.slice(),names=to.map(memberName);const note=await sendDm(to,text);try{localStorage.removeItem(D)}catch(e){}
+          let ph=[];if(sel.length){try{ph=await dmUpPhotos(sel)}catch(err){console.error(err);toast("写真を送れませんでした。電波のよい所でもう一度お試しください");b.disabled=false;b.textContent="送る";return}delete DMSEL["*"]}
+          const to=st.to.slice(),names=to.map(memberName);const note=await sendDm(to,text,ph);try{localStorage.removeItem(D)}catch(e){}
           stack=[{view:"home"},{view:"talk"}];render();window.scrollTo(0,0);toast(`${names.length>3?names.slice(0,3).join("さん、")+`さんほか${names.length-3}人`:names.join("さん、")+"さん"}に送りました。${note}`)}}};
   },
   fb(){

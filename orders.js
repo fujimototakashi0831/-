@@ -224,7 +224,7 @@ let PH=null;const PHD={}; // PH: 写真の一覧（中身なし）, PHD: 読ん�
 // 届いた品の写真は入れてから3か月（90日）たったら自動で消す（藤本さん指定）。作業伝票の写真は消さない
 const PH_DAYS=90;const phOld=p=>p.item!==SLIP_PH&&p.at&&Date.now()-new Date(p.at).getTime()>PH_DAYS*864e5;
 let phPurged=false;async function phPurge(old){if(phPurged||!old.length)return;phPurged=true;for(const p of old){try{await Cloud.photoDel(p.id)}catch(e){console.error(e);break}}}
-function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{const old=l.filter(phOld);PH=l.filter(p=>p.item!==SLIP_PH&&!phOld(p));phPaint();phPurge(old)}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
+function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{const old=l.filter(phOld);PH=l.filter(p=>p.item!==SLIP_PH&&p.item!=="連絡"&&!phOld(p));phPaint();phPurge(old)}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
 function phPaint(){document.querySelectorAll("#oPhotos").forEach(el=>{
   const l=PH||[];
   el.innerHTML=`<div class="o-phh"><b>📷 届いた品の写真</b><span class="note">何の品か分からない時に。確認したら削除（3か月たつと自動で消えます）</span></div><div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"<span>📷</span>"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
@@ -852,5 +852,5 @@ const css=document.createElement("style");css.textContent=`
 @media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide,isDone,all,njSync};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide,isDone,all,njSync,phShrink};
 })();
