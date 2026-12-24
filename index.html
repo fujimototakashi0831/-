@@ -276,7 +276,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|ext):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了を見た時刻
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|ext):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了・新しい作業伝票を見た時刻
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -354,7 +354,7 @@ const memberName=em=>{if(NAME_BY_EMAIL[em])return NAME_BY_EMAIL[em];const r=MISC
 function dmMarkRead(from){const em=myEmail();if(!em||!dmUnreadFrom(from))return;let r=MISC.find(y=>y.id==="dmr:"+em);if(!r){r={id:"dmr:"+em,name:"連絡の既読："+(Cloud.user||em),seen:{}};MISC.push(r)}
   r.seen=Object.assign({},r.seen,{[from]:Date.now()});save();setBadge()}
 // the number on a person's app icon: 周回のお知らせ + 未読の連絡
-const unreadFor=em=>inboxFor(em).length+dmUnreadFor(em)+ORD.shipNew(em).length;
+const unreadFor=em=>inboxFor(em).length+dmUnreadFor(em)+ORD.shipNew(em).length+ORD.slipNew(em).length;
 // ph = 写真ID の配列（先に dmUpPhotos でシートの「写真」タブへ送ったもの。相手が何人でも写真は1枚ずつ）
 async function sendDm(toList,text,ph){const now=Date.now(),grp=now.toString(36);ph=ph||[];
   const gone=MISC.filter(x=>isDm(x)&&now-(x.at||0)>90*864e5);gone.forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // 90日で消える
@@ -390,7 +390,7 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
   const by={};un.forEach(x=>{(by[x.fromEmail]=by[x.fromEmail]||[]).push(x)});
   return `<div class="card now"><span class="eyebrow">新しい連絡（${un.length}件）</span>${Object.entries(by).map(([f,l])=>{const last=l.sort((a,b)=>b.at-a.at)[0];
     return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(dmLine(last))}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
-function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
+function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length+ORD.slipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
 try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 // 取引先の控え：会社が5件以上あるときだけ端末に残す（シートから取引先が消えても、この控えから戻せる）
 const COBK="torihiki-cobackup-v1";
@@ -774,7 +774,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v98";
+const APP_VER="v99";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -833,6 +833,7 @@ const VIEWS={
       <div class="hello"><div class="hd">${who}${hello}</div><div class="note">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）${kind==="red"?"　休日":kind==="co"?"　会社の休日":""}</div></div>
       ${pushPromptHtml()}
       ${dmInboxHtml()}
+      ${ORD.slipNewHtml()}
       ${ORD.shipHtml()}
       ${inboxHtml()}
       ${(()=>{const ps=DB.filter(p=>asksOf(p).length);return ps.length?`<div class="askbox"><strong>📌 頼まれもの（${ps.reduce((n,p)=>n+asksOf(p).length,0)}件）</strong>${ps.map(p=>`<button type="button" class="askrow open" data-go="partner" data-arg="${p.id}"><span class="grow"><b>${esc(p.name)}</b>：${asksOf(p).map(a=>esc(a.text)).join("、")}</span><span aria-hidden="true">›</span></button>`).join("")}</div>`:""})()}
