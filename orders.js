@@ -73,6 +73,29 @@ async function notifyShip(o){if(!(window.Cloud&&Cloud.enabled))return;try{await 
   const r=await Promise.all(ems.map(em=>pushTo(em,{title:"発送が完了しました",body:`${o.name||""}${o.customer?"（"+o.customer+"）":""}${t?" "+fmt(t)+"枚":""}`,tag:"ship:"+o.id}).catch(()=>"")));
   toast(r.some(x=>String(x).startsWith("お知らせも"))?"発送完了をみんなに知らせました":"発送完了はみんなのメイン画面に出ます")}
 
+/* ---------- 新しい作業伝票が入ったら全員にお知らせ（紙のお知らせの代わり） ---------- */
+// 案件の行に slipAt / slipBy（入れた人のメール）/ slipByName を入れる。施設の方（内職だけの画面）は sub: の行も案件も持たないので対象外。
+// 見たかどうかは本人の行 "shs:<email>" の slipSeen（まとめて確認した時刻）と slips（案件を開いて見たもの {案件ID: 時刻}）。14日より前の伝票は数えない。
+const SLIP_DAYS=14*864e5;
+// 新しい伝票か：伝票のなかった案件に入った／完納した案件に入った（リピート）／伝票のシート名（発行日）が変わった。同じ伝票の直しは数えない
+const slipIsNew=(v,old)=>!!v.slipGrid&&(!old||!old.slipGrid||isDone(old)||old.slipGrid.name!==v.slipGrid.name);
+function slipMark(v){v.slipAt=Date.now();v.slipBy=myEmail();v.slipByName=who()}
+function slipNew(em){if(!em)return [];const r=MISC.find(y=>y.id==="shs:"+em)||{},one=r.slips||{},now=Date.now();
+  return all().filter(o=>o.slipAt&&o.slipBy!==em&&o.slipAt>(r.slipSeen||0)&&o.slipAt>(one[o.id]||0)&&now-o.slipAt<SLIP_DAYS).sort((a,b)=>b.slipAt-a.slipAt)}
+function slipNewHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const l=slipNew(myEmail());if(!l.length)return "";
+  return `<div class="card now"><span class="eyebrow">新しい作業伝票（${l.length}件）</span>${l.map(o=>`<button type="button" class="o-ev" data-go="order" data-arg="${E(o.id)}"><span class="o-tag o-p">伝票</span><span class="grow"><b>${E(o.name||"（物件名なし）")}</b><br><span class="note">${E([o.customer,o.qty?fmt(numOf(o.qty))+"枚":"",o.due?"納期 "+md(o.due):"",o.slipByName?o.slipByName+"さん":"",new Date(o.slipAt).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})].filter(Boolean).join(" / "))}</span></span></button>`).join("")}<button class="btn" data-slipok>全部確認した（消す）</button></div>`}
+function slipSeen(id){const em=myEmail();if(!em||!slipNew(em).some(o=>!id||o.id===id))return false;
+  let r=MISC.find(y=>y.id==="shs:"+em);if(!r){r={id:"shs:"+em,name:"お知らせの確認："+(Cloud.user||em)};MISC.push(r)}
+  const now=Date.now();if(id){const keep={};for(const k in r.slips||{})if(now-r.slips[k]<SLIP_DAYS)keep[k]=r.slips[k];keep[id]=now;r.slips=keep}else{r.slipSeen=now;delete r.slips}
+  save();setBadge();return true}
+document.addEventListener("click",e=>{if(e.target.closest("[data-slipok]")&&slipSeen())render()});
+async function notifySlip(o){if(!(window.Cloud&&Cloud.enabled))return;try{await Cloud.flushNow()}catch(e){}
+  const l=members();if(!l.length)return;
+  const body=`${o.name||""}${o.customer?"（"+o.customer+"）":""}${o.qty?" "+fmt(numOf(o.qty))+"枚":""}${o.due?" 納期"+md(o.due):""}`;
+  const st=await Promise.all(l.map(m=>pushRaw(m.email,{title:"新しい作業伝票が入りました",body,tag:"slip:"+o.id}).catch(()=>"fail")));
+  const ok=st.filter(x=>x==="ok").length,off=l.filter((m,i)=>st[i]!=="ok").map(m=>m.name);
+  toast(ok?`新しい作業伝票を${ok}人にお知らせしました。${off.length?`お知らせが届かない人（${off.join("・")}）は、アプリを開くとメイン画面に出ます`:""}`:"新しい作業伝票は、みんながアプリを開くとメイン画面に出ます")}
+
 /* ---------- カレンダーに出す予定 ---------- */
 function evOn(d){const ev=[];
   all().forEach(o=>{
@@ -302,6 +325,7 @@ function vOrder(arg){
     ${o.slipGrid?`<aside class="o-side" aria-label="作業伝票"><div class="o-sh"><b>作業伝票「${E(o.slipGrid.name)}」</b><span><button type="button" class="btn" id="fSlipPrint">印刷・PDF</button></span></div><div class="o-sw" id="fSideW">${slipTable(o.slipGrid)}</div></aside>`:""}</div>`,
     after(){
       const cur=()=>({id:o.id,name:q("#fN").value,qty:q("#fQ").value});
+      if(!isNew)slipSeen(o.id); // 案件を開いたら「新しい作業伝票」は見たことにする
       if(q("#fSlip"))q("#fSlip").onclick=()=>showSlip(o.slipGrid);if(q("#fSlip2"))q("#fSlip2").onclick=()=>showSlip(o.slipGrid);
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fNoOver"))q("#fNoOver").onclick=()=>{IMP=o._over.fresh;render();scrollTo(0,0);toast("新しい案件として入れます。確認して保存してください")};
@@ -378,9 +402,10 @@ function vOrder(arg){
         const was=!imported&&src?shipDone(src):over?shipDone(over):false,now=shipDone(v),newly=now&&!was;
         if(over&&now&&!newly){v.shipDoneAt=over.shipDoneAt;v.shipDoneBy=over.shipDoneBy;v.shipDoneName=over.shipDoneName}
         if(newly){v.shipDoneAt=Date.now();v.shipDoneBy=myEmail();v.shipDoneName=who()}else if(!now){delete v.shipDoneAt;delete v.shipDoneBy;delete v.shipDoneName}
+        const fresh=imported&&slipIsNew(v,over);if(fresh)slipMark(v);
         DELETED=DELETED.filter(x=>x!==v.id);
         const i=MISC.findIndex(x=>x.id===v.id);if(i<0)MISC.push(row);else MISC[i]=row;
-        if(imported)IMP=null;save();back();toast(over?"変更した伝票の内容で上書きしました":"保存しました");if(newly)notifyShip(v);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
+        if(imported)IMP=null;save();back();toast(over?"変更した伝票の内容で上書きしました":"保存しました");if(newly)notifyShip(v);if(fresh)notifySlip(v);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
       if(q("#fDel"))q("#fDel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消します（元に戻せません）";return}
         MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました");if(!imported)slipPhDel(src&&src.slipGrid)};
     }}}
@@ -403,8 +428,8 @@ function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr
 // 登録済みの案件に作業伝票（表と写真）だけ入れ直す。ほかの項目は変えない
 async function reSlip(id,file){if(!file)return;if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
   try{const n=parseSlip(await readBook(await file.arrayBuffer()));if(!n.slipGrid){toast("作業伝票のシートが見つかりませんでした");return}await slipPrep(n.slipGrid);
-    const cur=all().find(x=>x.id===id);if(!cur){toast("この案件が見つかりません");return}const old=cur.slipGrid;cur.slipGrid=n.slipGrid;cur.updated=Date.now();cur.updatedBy=who();save();render();
-    toast(n.slipGrid.img?`作業伝票を入れ直しました（写真${n.slipGrid.img.length}枚）`:"作業伝票を入れ直しました");await slipUpload(id);slipPhDel(old)}
+    const cur=all().find(x=>x.id===id);if(!cur){toast("この案件が見つかりません");return}const old=cur.slipGrid,fresh=!old;cur.slipGrid=n.slipGrid;if(fresh)slipMark(cur);cur.updated=Date.now();cur.updatedBy=who();save();render();
+    toast(n.slipGrid.img?`作業伝票を入れ直しました（写真${n.slipGrid.img.length}枚）`:"作業伝票を入れ直しました");if(fresh)notifySlip(cur);await slipUpload(id);slipPhDel(old)}
   catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
 // 写真の縦の位置は、表示された行の位置に合わせる（文字が折り返して行が高くなっても枠からずれないように）
 function slipPlace(root){if(!root)return;root.querySelectorAll(".o-stw").forEach(w=>{const t=w.querySelector("table.o-st2");if(!t)return;const trs=[...t.rows];if(!trs.length)return;
@@ -852,5 +877,5 @@ const css=document.createElement("style");css.textContent=`
 @media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,fitSide,isDone,all,njSync,phShrink};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink};
 })();
