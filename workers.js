@@ -25,7 +25,7 @@ const jobMsgs=id=>MISC.filter(y=>pre("hm:",y)&&y.job===id);
 const when=t=>{const d=new Date(t);return ymd(d)===ymd(new Date())?hhmm(t):`${d.getMonth()+1}/${d.getDate()} ${hhmm(t)}`};
 const day=s=>/^\d{4}-\d\d-\d\d$/.test(s||"")?`${+s.slice(5,7)}/${+s.slice(8,10)}`:s||"";
 const jdHtml=d=>`<div class="njname">${E(d.item)}${d.qty?`<span class="njqty">${E(d.qty)}</span>`:""}</div>${d.work?`<div class="njwork">${E(d.work)}</div>`:""}
-  <div class="njmeta">${d.inDate?`<span>お渡し <b>${E(day(d.inDate))}</b></span>`:""}${d.due?`<span>納期 <b>${E(d.due)}</b></span>`:""}</div>${d.note?`<div class="note">${E(d.note)}</div>`:""}`;
+  <div class="njmeta">${d.inDate?`<span>材料の引取日 <b>${E(day(d.inDate))}</b></span>`:""}${d.due?`<span>納期 <b>${E(d.due)}</b></span>`:""}</div>${d.note?`<div class="note">${E(d.note)}</div>`:""}`;
 
 /* ---------- 未読の数 ---------- */
 // 会社側：一般内職の担当（西さん）と、その方に連絡を送ったことがある人にだけ数字を出す
@@ -107,8 +107,9 @@ function vNew(){const l=people(),D="torihiki-hwnew-v1";let s={to:l.map(x=>x.id)}
     <label>作業伝票（案件）から選ぶ（任意）<select data-f="ord"><option value="">選ばない</option>${ords.map(o=>`<option value="${E(o.id)}" ${s.ord===o.id?"selected":""}>${E((o.name||"（物件名なし）")+(o.customer?"（"+o.customer+"）":""))}</option>`).join("")}</select></label>
     <span class="note">選ぶと、空いている品名・数量・加工内容が入ります。得意先の名前は送られません。</span>
     ${f("item","品名","例：手提げ袋 A4")}<span class="note">品名は内職の方に見えます。知られたくない名前は書きかえてください。</span>
-    <div class="row"><div class="grow">${f("qty","数量","例：500枚")}</div><div class="grow">${f("inDate","お渡し日","","date")}</div></div>
+    <div class="row"><div class="grow">${f("qty","数量","例：500枚")}</div><div class="grow">${f("inDate","材料の引取日","","date")}</div></div>
     ${f("work","作業の内容","例：底貼り・紐通し")}${f("due","納期","例：1/20 まで")}${f("note","ひとこと（任意）","例：半分の数量でも大丈夫です")}
+    <span class="note">材料は内職の方が会社へ引取に来て、終わったら納品してくれる流れです。</span>
     <strong>送る相手</strong><div class="pick" id="hwto">${l.map(x=>`<label class="chk2"><input type="checkbox" value="${E(x.id)}" ${s.to.includes(x.id)?"checked":""}><span>${E(x.place)}さん</span></label>`).join("")}</div>
     <button class="btn primary xl" type="submit">「できますか？」と送る</button></form>`,
   after(){const F=q("#hwn"),val=()=>{const v={to:[...F.querySelectorAll("#hwto input:checked")].map(c=>c.value)};F.querySelectorAll("[data-f]").forEach(i=>v[i.dataset.f]=i.value.trim());return v};
@@ -139,7 +140,7 @@ function vJob(id){const b=MISC.find(x=>x.id===id);if(!b)return {title:"内職の
 function prefill(id){const m=MISC.find(y=>y.id===id);if(!m||!m.jd)return null;const b=MISC.find(x=>x.id===m.job)||{},d=m.jd;
   return {place:m.place,item:d.item,qty:d.qty,work:d.work,inDate:d.inDate,due1:d.due,note:d.note,ord:b.ord}}
 function asked(id,nj){const m=MISC.find(y=>y.id===id),x=m&&people().find(p=>p.place===nj.place);if(!m||!x)return;if(m.place===nj.place)m.js="ask";
-  toPerson(x,`「${nj.item}」${nj.qty?" "+nj.qty:""}をお願いします。${nj.due1?`\n納期：${nj.due1}`:""}\n内容は最初の画面の「お願いしている内職」で見られます。`).then(st=>toast(`${x.place}さんにお願いの連絡を送りました。${pushTxt(st)}`))}
+  toPerson(x,`「${nj.item}」${nj.qty?" "+nj.qty:""}をお願いします。${nj.inDate?`\n材料の引取日：${day(nj.inDate)}`:""}${nj.due1?`\n納期：${nj.due1}`:""}\n内容は最初の画面の「お願いしている内職」で見られます。材料を引取に来ていただき、終わりましたら納品をお願いします。`).then(st=>toast(`${x.place}さんにお願いの連絡を送りました。${pushTxt(st)}`))}
 
 /* ---------- 1対1の連絡（会社側・本人側で共通） ---------- */
 function jobCard(m,worker){const a=(ansOf(m)||{}).a,st=m.js==="ask"?"✅ お願いすることになりました":m.js==="end"?"この募集は終わりました":"";
@@ -169,10 +170,10 @@ function vHome(){const x=me(),l=msgs(x),r=row("hr:",x)||{},op=l.filter(m=>m.job&
     ${op.length?op.slice().reverse().map(m=>jobCard(m,true)).join(""):'<div class="card"><span class="note">今、募集中の内職はありません。</span></div>'}
     <button type="button" class="dmrow" data-go="hchat"><span class="av">✉</span><span class="grow"><strong>東洋ビジネスへの連絡</strong><div class="sub">質問や相談はこちらから</div></span>${n?`<span class="dmn">${n}</span>`:""}</button>
     <h2>お願いしている内職（${nj.length}件）</h2>
-    ${nj.length?nj.map(y=>`<div class="njitem"><div class="row"><span class="chip njst s${NJ_ST.indexOf(y.st)}">${y.st===NJ_ST[1]?"引き取り待ち":"作業中"}</span></div>${jdHtml({item:y.item,qty:y.qty,work:y.work,inDate:y.inDate,due:[y.due1,y.due2,y.due3].filter(Boolean).join("、"),note:y.note})}${y.st===NJ_ST[0]?`<button class="btn primary" data-hwdone="${E(y.id)}">できあがりました（引き取りOK）</button>`:""}</div>`).join(""):'<div class="card"><span class="note">今、お願いしている内職はありません。</span></div>'}
+    ${nj.length?nj.map(y=>`<div class="njitem"><div class="row"><span class="chip njst s${NJ_ST.indexOf(y.st)}">${y.st===NJ_ST[1]?"できあがり・納品待ち":"作業中"}</span></div>${jdHtml({item:y.item,qty:y.qty,work:y.work,inDate:y.inDate,due:[y.due1,y.due2,y.due3].filter(Boolean).join("、"),note:y.note})}${y.st===NJ_ST[0]?`<button class="btn primary" data-hwdone="${E(y.id)}">できあがりました（これから納品します）</button>`:""}</div>`).join(""):'<div class="card"><span class="note">今、お願いしている内職はありません。</span></div>'}
     <div class="foot"><span>アプリの版：${APP_VER}</span></div>`,
   after(){wSeen("jobAt");q("#view").onclick=e=>{answer(e);const d=e.target.closest("[data-hwdone]");if(!d)return;if(!d.dataset.ok){d.dataset.ok="1";d.textContent="もう一度押すと、できあがりを知らせます";return}
-    const y=MISC.find(z=>z.id===d.dataset.hwdone);if(!y)return;y.st=NJ_ST[1];y.upd=Date.now();y.updBy=x.place;newMsg(x,{from:"hw",text:`「${y.item}」${y.qty?" "+y.qty:""}ができあがりました。引き取りをお願いします。`});save();render();toast("できあがりを知らせました")}}}}
+    const y=MISC.find(z=>z.id===d.dataset.hwdone);if(!y)return;y.st=NJ_ST[1];y.upd=Date.now();y.updBy=x.place;newMsg(x,{from:"hw",text:`「${y.item}」${y.qty?" "+y.qty:""}ができあがりました。これから納品します。`});save();render();toast("できあがりを知らせました")}}}}
 
 return {views:{hw:vHw,hwnew:vNew,hwjob:vJob,hchat:vChat,hhome:vHome},WVIEWS:["hhome","hchat"],GROUP,BOSS,people,isHome,isWorker,me,unread,badge,talkHtml,inboxHtml,prefill,asked,
   chatSid:()=>{const c=stack[stack.length-1]||{};const x=c.view==="hchat"&&!EXTV()&&person(c.arg);return x?x.sid:""}};
