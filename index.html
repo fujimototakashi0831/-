@@ -248,7 +248,7 @@ details .njitem{margin-top:8px}
 @media(max-width:700px){.pvtw{display:none}.pvc{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px}.pvtiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pvgrp.all{flex:1 1 100%}.pvgrp.all .pvtiles{grid-template-columns:minmax(0,1fr)}}
 .pkw{display:block}.pkb{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;text-align:left;cursor:pointer;overflow-wrap:anywhere}.pkb.ph{color:var(--muted)}.pks,.wkc{flex-wrap:wrap}.o-pick .pks{align-items:center}.wkw{display:grid;gap:6px}.wkc.sm button{font-size:12px;padding:4px 10px}.o-pick .calg button{align-items:center;justify-content:center}
 .ndi{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px}.ndg{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end}.ndg .mini[aria-pressed="true"]{background:var(--c-tok);color:var(--surface)}.ndg input:disabled{opacity:.4}
-.ndt{border-collapse:collapse;width:100%;min-width:560px;table-layout:fixed;font-size:15px;color:#000}.ndt td{border:1px solid #000;padding:7px 6px;color:#000;overflow-wrap:anywhere}.ndt .c{text-align:center}.ndt .t{font-size:20px;font-weight:700;letter-spacing:.3em}.ndco{position:relative}.ndco img{position:absolute;height:62px;right:14%;top:-6px}.ndt .ndm{white-space:pre-wrap;height:60px;vertical-align:top}
+.ndt{border-collapse:collapse;width:100%;min-width:560px;table-layout:fixed;font-size:15px;color:#000}.ndt td{border:1px solid #000;padding:7px 6px;color:#000;overflow-wrap:anywhere}.ndt .c{text-align:center}.ndt .t{font-size:20px;font-weight:700;letter-spacing:.3em}.ndt .ndm{white-space:pre-wrap;height:60px;vertical-align:top}
 .njdlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;width:min(92vw,380px)}.njdlg::backdrop{background:rgba(0,0,0,.4)}.njdlg{box-sizing:border-box}.njdf{display:grid;gap:12px}.njdf input,.njdf>.btn{width:100%;box-sizing:border-box}.mvk{font-weight:700;padding:6px 10px;border-radius:8px}.mvk.pk{background:var(--c-gai-bg);color:var(--c-gai)}.mvk.dl{background:var(--c-shi-bg);color:var(--c-shi)}.mverr{color:#c0392b;font-weight:700}.mverr:empty{display:none}
 .faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
 .fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
@@ -384,13 +384,12 @@ function njMove(id,k,mid){const x=MISC.find(y=>y.id===id);if(!x)return;const m=(
    拘置所は製品・口紙・底紙・紐の数を必ず書く：口紙＝製品×2枚、底紙＝製品×1枚、紐＝製品×2本。加工内容に「口・底・紐」があるものだけ初めから入れる
    （ハッピータックの袋にも紐が入っていた見本に合わせる）。刑務所・一般内職は製品だけで、ボタンで足せる */
 const ND_PART=[["口紙",2,"枚",/^口$/],["底紙",1,"枚",/^底$/],["紐",2,"本",/^(紐|ハッピータック)$/]],ND_MAT=["シャインテープ（自動）","シャインテープ（手動）","両面テープ　5ｍｍ","両面テープ　10ｍｍ"];let ND=null;
-const ndHanko=()=>{const r=MISC.find(x=>x.id==="key:hanko");return r&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.img||"")?r.img:""}; // 社印。だれでも見られる公開のプログラムには入れず、会社のシートにだけ置く
 function ndItem(x,date){const on=njMv(x,"out").filter(m=>m.d===date).reduce((n,m)=>n+(+m.q||0),0),q=on||(njLeft(x,"out")>0?njLeft(x,"out"):njTot(x))||"",w=wkSplit(x.work||"").map(t=>t.trim()),kou=x.place.includes("拘置所");
   return {id:x.id,name:x.item,q,note:"",parts:ND_PART.map(p=>({on:kou&&(!w.length||w.some(t=>p[3].test(t))),n:q?q*p[1]:""}))}}
 function ndRows(){const l=ND.items.length>1;return [...ND.items.flatMap(i=>[[i.name,i.q?i.q+"枚":"",i.note],...ND_PART.flatMap((p,k)=>i.parts[k].on?[[(l?i.name+"　":"")+p[0],i.parts[k].n?i.parts[k].n+p[2]:"",""]]:[])]),...ND.extra.filter(e=>e.name||e.q).map(e=>[e.name,e.q,""])]}
-function ndSheet(){const r=ndRows(),h=ndHanko(),d=ND.date,n=Math.max(7,r.length);
+function ndSheet(){const r=ndRows(),d=ND.date,n=Math.max(7,r.length);
   return `<table class="ndt"><colgroup><col style="width:11%"><col style="width:22%"><col style="width:12%"><col style="width:11%"><col></colgroup><tbody><tr><td></td><td colspan="2" class="c t">納品書</td><td></td><td class="c">${+d.slice(0,4)}年${+d.slice(5,7)}月${+d.slice(8,10)}日</td></tr>
-    <tr><td colspan="2" class="c">${esc(ND.place)}</td><td>様</td><td></td><td class="c ndco">㈱東洋ビジネス${h?`<img src="${h}" alt="社印">`:""}</td></tr><tr><td colspan="2">&nbsp;</td><td></td><td></td><td></td></tr>
+    <tr><td colspan="2" class="c">${esc(ND.place)}</td><td>様</td><td></td><td class="c">㈱東洋ビジネス</td></tr><tr><td colspan="2">&nbsp;</td><td></td><td></td><td></td></tr>
     <tr><td colspan="2" class="c">品名</td><td>枚数</td><td colspan="2" class="c">備考</td></tr>${Array.from({length:n},(_,k)=>r[k]||["","",""]).map(x=>`<tr><td colspan="2" class="c">${esc(x[0])||"&nbsp;"}</td><td>${esc(x[1])}</td><td colspan="2">${esc(x[2])}</td></tr>`).join("")}
     ${ND.memo?`<tr><td colspan="5" class="ndm">${esc(ND.memo)}</td></tr>`:""}</tbody></table>`}
 // 作った納品書の控え：印刷したとき行 "njn:納品書:<番号>" に残し、納品書の日付から1か月を過ぎたら自動で消す（藤本さん：たまるとすっきりしない）
@@ -944,7 +943,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v110";
+const APP_VER="v111";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1495,8 +1494,7 @@ const VIEWS={
         ${ND.extra.map((e,k)=>`<div class="ndi"><div class="row"><div class="grow"><label>品名<input data-ndx="${k}|name" value="${esc(e.name)}"></label></div><div class="grow"><label>数量<input data-ndx="${k}|q" value="${esc(e.q)}" placeholder="例：80巻"></label></div></div><div class="seg wkc sm">${["80巻","160巻"].map(v=>`<button type="button" data-ndv="${k}|${v}">${v}</button>`).join("")}<button type="button" data-ndr="${k}">この行を消す</button></div></div>`).join("")}
         <label>連絡事項（任意）<textarea id="nd-memo" rows="2">${esc(ND.memo)}</textarea></label>
         <button class="btn primary xl" id="ndprint">🖨 納品書を印刷する</button>
-        <button class="btn" id="ndrec" ${todo.length?"":"hidden"}>📝 この日付と製品の枚数を「${kn}」に記録する</button>
-        <details><summary class="note">社印${ndHanko()?"（登録済み）":"を入れる（最初だけ）"}</summary><span class="note">透明な背景のPNG画像を選ぶと、会社名の右に印が出ます。画像は会社のスプレッドシートに保存され、社内の全員の納品書に出ます。</span><input type="file" id="ndhk" accept="image/png" aria-label="社印の画像">${ndHanko()?'<button type="button" class="btn" id="ndhx">社印を外す</button>':""}</details></div>
+        <button class="btn" id="ndrec" ${todo.length?"":"hidden"}>📝 この日付と製品の枚数を「${kn}」に記録する</button></div>
       <details class="card noprint" id="ndold"${ND.old?" open":""}><summary><strong>作った納品書（${past.length}件）</strong><span class="note">　1か月たつと自動で消えます</span></summary>
         ${past.map(r=>`<div class="row" style="align-items:center"><span class="grow"><b>${mdS(r.date)}　${esc(r.to)}</b><br><span class="note">${esc([...(r.items||[]).map(i=>i.name+(i.q?" "+i.q+"枚":"")),...(r.extra||[]).map(e=>e.name+" "+e.q)].join("、"))}</span></span><button type="button" class="mini" data-ndopen="${esc(r.id)}">開く</button><button type="button" class="mini" data-nddel="${esc(r.id)}">削除</button></div>`).join("")||'<span class="note">印刷した納品書がここに残ります。</span>'}</details>
       <div class="faxsheet" id="ndsh">${ndSheet()}</div>`,
@@ -1513,15 +1511,10 @@ const VIEWS={
           else if(d.ndp){e.preventDefault();const [k,j]=d.ndp.split("|"),p=ND.items[k].parts[j];p.on=!p.on}
           else if(d.ndm!=null)ND.extra.push({name:d.ndm,q:""});else if(d.ndv){const [k,v]=d.ndv.split("|");ND.extra[k].q=v}else if(d.ndr!=null)ND.extra.splice(+d.ndr,1);else return;render()};
         $("#ndrec").onclick=()=>{const l=ndTodo();l.forEach(([i,x])=>{x.moves=[...(x.moves||[]),{i:Date.now().toString(36)+Math.random().toString(36).slice(2,5),k:"out",d:ND.date,q:i.q,by:Cloud.user||""}];x.upd=Date.now();x.updBy=Cloud.user||""});save();render();toast(`${kn} ${mdS(ND.date)} を${l.length}件記録しました`)};
-        $("#ndhk").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.type!=="image/png"){toast("PNGの画像を選んでください");return}
-          try{const u=URL.createObjectURL(f),im=new Image();await new Promise((ok,ng)=>{im.onload=ok;im.onerror=ng;im.src=u});const k=Math.min(1,160/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
-            const img=c.toDataURL("image/png");if(img.length>40000){toast("画像が大きすぎます。印だけを切り取った画像にしてください");return}
-            let r=MISC.find(x=>x.id==="key:hanko");if(!r){r={id:"key:hanko",name:"納品書の社印（消さないでください）"};MISC.push(r)}r.img=img;r.upd=Date.now();save();render();toast("社印を入れました")}catch(err){toast("画像を読めませんでした")}};
         $("#ndold").ontoggle=e=>{ND.old=e.target.open};
         $("#ndold").onclick=e=>{const o=e.target.closest("[data-ndopen]"),x=e.target.closest("[data-nddel]");
           if(o){const r=MISC.find(y=>y.id===o.dataset.ndopen);if(!r){render();return}const c=JSON.parse(JSON.stringify(r));ND={arg:ND.arg,day:t,date:c.date,place:c.to,items:c.items||[],extra:c.extra||[],memo:c.memo||"",sid:c.id};render();window.scrollTo(0,0);toast("納品書を開きました")}
           else if(x){if(!x.dataset.ok){x.dataset.ok="1";x.textContent="もう一度押すと削除";return}const i=x.dataset.nddel;markDeleted(i);MISC=MISC.filter(y=>y.id!==i);if(ND.sid===i)ND.sid="";save();render();toast("納品書を消しました")}};
-        if($("#ndhx"))$("#ndhx").onclick=()=>{const r=MISC.find(x=>x.id==="key:hanko");if(r){r.img="";r.upd=Date.now();save()}render();toast("社印を外しました")};
         $("#ndprint").onclick=()=>{if(!ndRows().length){toast("載せる内職か資材を選んでください");return}ndKeep();render();setTimeout(()=>window.print(),50)}}};
   },
   naifax(arg){
