@@ -242,7 +242,7 @@ details .njitem{margin-top:8px}
 .pvc{display:none}.pvg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.pvg>div{border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center}.pvg .pk{background:var(--c-gai-bg)}.pvg .dl{background:var(--c-shi-bg)}.pvg>div>b{font-size:24px}.pvg>div>span{font-size:12px}
 .pvg .mv{height:auto;flex-direction:row;border-top:1px solid var(--line)}.pvg .mv.add{font-size:13px;padding:0 2px;font-weight:700;color:var(--ink)}
 @media(max-width:700px){.pvtw{display:none}.pvc{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px}.pvtiles{grid-template-columns:repeat(2,1fr)}}
-.pkw{display:block}.pkb{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;text-align:left;cursor:pointer;overflow-wrap:anywhere}.pkb.ph{color:var(--muted)}.pks,.wkc{flex-wrap:wrap}.o-pick .pks{align-items:center}.wkw{display:grid;gap:6px}.o-pick .calg button{align-items:center;justify-content:center}
+.pkw{display:block}.pkb{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;text-align:left;cursor:pointer;overflow-wrap:anywhere}.pkb.ph{color:var(--muted)}.pks,.wkc{flex-wrap:wrap}.o-pick .pks{align-items:center}.wkw{display:grid;gap:6px}.wkc.sm button{font-size:12px;padding:4px 10px}.o-pick .calg button{align-items:center;justify-content:center}
 .njdlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;width:min(92vw,380px)}.njdlg::backdrop{background:rgba(0,0,0,.4)}.njdlg{box-sizing:border-box}.njdf{display:grid;gap:12px}.njdf input,.njdf>.btn{width:100%;box-sizing:border-box}.mvk{font-weight:700;padding:6px 10px;border-radius:8px}.mvk.pk{background:var(--c-gai-bg);color:var(--c-gai)}.mvk.dl{background:var(--c-shi-bg);color:var(--c-shi)}.mverr{color:#c0392b;font-weight:700}.mverr:empty{display:none}
 .faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
 .fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
@@ -397,16 +397,23 @@ function pkOpen(btn){const inp=btn.parentNode.querySelector("input"),kind=btn.da
     else if(z.suf){suf=z.suf;if(PK_SUF.includes(suf))try{localStorage.setItem(PK_KEY,suf)}catch(e){}if(sel)set(txt());draw()}
     else if(z.word)set(z.word,true);else if("clr" in z)set("",true);else if("tx" in z)set(d.querySelector("#pkT").value.trim(),true)});
   d.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="pkT"){e.preventDefault();set(e.target.value.trim(),true)}});draw()}
-// 加工内容のボタン。貼り方は1つだけ選べる。ボタンにない言葉は欄にそのまま残す
-const WK_PASTE=["1枚貼り","2枚貼り（A・Bあり）","2枚貼り（A・Bなし）"],WK_OPT=[...WK_PASTE,"底貼り直し","口","底","穴","紐","底パッド","ハッピータック"];
+// 加工内容のボタン。上の段＝作業伝票Excelの「加工内容」のリスト（雛型 J23）と同じ言葉で、1回押すと全部入る。下の段＝1つずつ足す・外す。
+// 貼り方と口は、それぞれ1つだけ選べる。ボタンにない言葉は欄にそのまま残す。全角・半角の違いは同じものとして扱う
+const WK_SET=["口・底・穴・紐","口・穴・紐","口折り・底・穴・紐","口折り・穴・紐","タックシール貼り","１枚貼り・穴・紐","１枚貼り・底・穴・紐","２枚貼り・穴・紐","２枚貼り・底・穴・紐","底紙入れ"];
+const WK_ONE=[["１枚貼り","２枚貼り","2枚貼り（A・Bあり）","2枚貼り（A・Bなし）"],["口","口折り"]],WK_OPT=[...WK_ONE[0],"底貼り直し",...WK_ONE[1],"底","穴","紐","底紙入れ","底パッド","タックシール貼り","ハッピータック"];
+const wkK=t=>String(t).normalize("NFKC"),wkHas=(l,o)=>l.some(t=>wkK(t)===wkK(o)),wkKnown=l=>l.filter(t=>wkHas(WK_OPT,t));
 const wkSplit=v=>String(v||"").replace(/A・B/g,"A\u0001B").split("・").map(t=>t.replace(/\u0001/g,"・").trim()).filter(Boolean);
-const wkChips=()=>`<div class="seg wkc">${WK_OPT.map(o=>`<button type="button" data-wko="${o}" aria-pressed="false">${o}</button>`).join("")}</div>`;
-function wkSync(){document.querySelectorAll(".wkw").forEach(w=>{const l=wkSplit(w.querySelector("input").value);w.querySelectorAll("[data-wko]").forEach(b=>b.setAttribute("aria-pressed",l.includes(b.dataset.wko)))})}
+const wkSame=(l,o)=>{const a=wkKnown(l),b=wkSplit(o);return a.length===b.length&&b.every(t=>wkHas(a,t))};
+const wkChips=()=>`<div class="seg wkc">${WK_SET.map(o=>`<button type="button" data-wks="${o}" aria-pressed="false">${o}</button>`).join("")}</div>
+  <div class="note">1つずつ足す・外す（特殊な加工は、上の欄に文字で足せます。ボタンを押しても消えません）</div><div class="seg wkc sm">${WK_OPT.map(o=>`<button type="button" data-wko="${o}" aria-pressed="false">${o}</button>`).join("")}</div>`;
+function wkSync(){document.querySelectorAll(".wkw").forEach(w=>{const l=wkSplit(w.querySelector("input").value);w.querySelectorAll("[data-wko]").forEach(b=>b.setAttribute("aria-pressed",wkHas(l,b.dataset.wko)));w.querySelectorAll("[data-wks]").forEach(b=>b.setAttribute("aria-pressed",wkSame(l,b.dataset.wks)))})}
 document.addEventListener("input",e=>{if(e.target.closest&&e.target.closest(".wkw"))wkSync()});
 document.addEventListener("click",e=>{const p=e.target.closest("[data-npk]");if(p){e.preventDefault();pkOpen(p);return}
-  const b=e.target.closest("[data-wko]");if(!b)return;const i=b.closest(".wkw").querySelector("input"),o=b.dataset.wko;let l=wkSplit(i.value);
-  if(l.includes(o))l=l.filter(t=>t!==o);else{if(WK_PASTE.includes(o))l=l.filter(t=>!WK_PASTE.includes(t));l.push(o)}
-  i.value=[...WK_OPT.filter(t=>l.includes(t)),...l.filter(t=>!WK_OPT.includes(t))].join("・");i.dispatchEvent(new Event("input",{bubbles:true}))});
+  const b=e.target.closest("[data-wko],[data-wks]");if(!b)return;const i=b.closest(".wkw").querySelector("input"),o=b.dataset.wko,st=b.dataset.wks;let l=wkSplit(i.value);
+  const own=l.filter(t=>!wkHas(WK_OPT,t));let k=wkKnown(l); // own＝手で書いた言葉
+  if(st)k=wkSame(l,st)?[]:wkSplit(st);
+  else if(wkHas(k,o))k=k.filter(t=>wkK(t)!==wkK(o));else{const g=WK_ONE.find(g=>g.includes(o));if(g)k=k.filter(t=>!wkHas(g,t));k.push(o)}
+  i.value=[...WK_OPT.filter(t=>wkHas(k,t)),...own].join("・");i.dispatchEvent(new Event("input",{bubbles:true}))});
 // 一般内職の枠に名前を付ける・変える（その枠の内職と、つないだ案件の作業先の名前も変える）
 function njRename(n){const z=njSlots().find(y=>y.n===n);if(!z)return;
   const d=njDlg(`<form class="njdf"><strong>一般内職${n}の名前</strong><label>会社名・お名前<input id="nsN" autocomplete="off" value="${z.named?esc(z.name):""}" placeholder="決まったら入れてください"></label><div class="mverr" role="alert"></div>
@@ -899,7 +906,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v106";
+const APP_VER="v107";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1367,7 +1374,7 @@ const VIEWS={
     if(ex)njList();const x=ex?Object.assign({},ex):{place:arg==="pl:"+HW.GROUP?(NJ_PLACES.find(njIsHome)||NJ_PLACES[0]):arg&&String(arg).startsWith("pl:")?arg.slice(3):NJ_PLACES[0],item:"",qty:"",inDate:"",work:"",due1:"",due2:"",due3:"",note:"",st:NJ_ST[0]};
     const fromOrd=!ex&&arg&&String(arg).startsWith("ord:")?MISC.find(o=>o.id===arg):null;
     if(fromOrd){const m=(fromOrd.materials||[]).find(m=>m.item==="内職加工")||{};const n=String(m.qty||fromOrd.qty||"").replace(/[^\d０-９,]/g,"");
-      Object.assign(x,{ord:fromOrd.id,item:fromOrd.name||"",qty:n?n+"枚":"",work:m.spec||""});const sp=String(m.supplier||"");const pl=NJ_PLACES.find(p=>sp.includes(NJ_SHORT[p]));if(pl)x.place=pl}
+      Object.assign(x,{ord:fromOrd.id,item:fromOrd.name||"",qty:n?n+"枚":"",work:m.spec||ORD.slipWork(fromOrd)});const sp=String(m.supplier||"");const pl=NJ_PLACES.find(p=>sp.includes(NJ_SHORT[p]));if(pl)x.place=pl}
     const fromHw=!ex&&arg&&String(arg).startsWith("hm:")?HW.prefill(arg):null; // 募集に手を挙げた方に「お願いする」
     if(fromHw)for(const k in fromHw)if(fromHw[k])x[k]=fromHw[k];
     const ordAll=MISC.filter(o=>String(o.id).startsWith("ord:")),ordOpen=ordAll.filter(o=>!ORD.isDone(o)||o.id===x.ord).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
@@ -1384,7 +1391,7 @@ const VIEWS={
         <span class="note">📄 は作業伝票が入っている案件です。選ぶと空いている品名・数量・加工内容が入り、案件の「内職加工」にも依頼先と状態が反映されます。</span></div>
         ${fi("item","品名","例：厳島神社 手提げ")}
         <div class="row"><div class="grow">${fi("qty","数量","例：500枚")}</div><div class="grow"><label><span id="n-inlab">${njIsHome(x.place)?"材料の引取日":"持ち込み日"}</span>${pkIn('id="n-inDate"',x.inDate,"date","渡す日")}</label></div></div>
-        <div class="wkw">${fi("work","加工内容（ボタンで選べます）","例：2枚貼り（A・Bあり）・口・底・穴・紐")}${wkChips()}</div>
+        <div class="wkw">${fi("work","加工内容","ボタンで選ぶ／特殊な加工はここに入力")}${wkChips()}</div>
         <div class="row">${[1,2,3].map(k=>`<div class="grow"><label>納期${"１２３"[k-1]}${pkIn(`id="n-due${k}"`,x["due"+k],"due","納期"+"１２３"[k-1])}</label></div>`).join("")}</div>
         <span class="note">納期を押すと、カレンダーと「随時」などのボタンが出ます。日付が近づいたら色が変わります。</span>
         ${fi("note","備考（任意）")}
@@ -1400,7 +1407,7 @@ const VIEWS={
           box.innerHTML=c.length?`<span class="lbl">${sel?"ほかの候補":"この案件かも"}：</span>`+c.map(z=>`<button type="button" data-ordpick="${esc(z.o.id)}">📋 ${esc(ordName(z.o))}</button>`).join(""):""};
         const fillOrd=()=>{const o=ordOpen.find(z=>z.id===$("#n-ord").value);$("#n-slip").hidden=!(o&&o.slipGrid);return o};
         const picked=()=>{const o=fillOrd();if(o){const m=(o.materials||[]).find(m=>m.item==="内職加工")||{},n=String(m.qty||o.qty||"").replace(/[^\d０-９,]/g,"");
-          for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec]])if(v&&!$("#n-"+k).value.trim())$("#n-"+k).value=v}wkSync();sug()};
+          for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec||ORD.slipWork(o)]])if(v&&!$("#n-"+k).value.trim())$("#n-"+k).value=v}wkSync();sug()};
         sug();fillOrd();$("#n-item").addEventListener("input",sug);$("#n-ord").onchange=picked;$("#n-slip").onclick=()=>ORD.slipSend($("#n-ord").value);
         $("#n-ordsug").onclick=e=>{const b=e.target.closest("[data-ordpick]");if(!b)return;$("#n-ord").value=b.dataset.ordpick;picked()};
         $("#nf").onsubmit=e=>{e.preventDefault();const v={};for(const k of ["item","qty","inDate","work","due1","due2","due3","note"])v[k]=$("#n-"+k).value.trim();

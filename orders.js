@@ -539,6 +539,9 @@ async function slipPdf(g,title){
     const xr=len;add(`xref\n0 6\n0000000000 65535 f \n${off.slice(1).map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`);
     return new File(parts,title.replace(/[\\/:*?"<>|\r\n]+/g,"_")+".pdf",{type:"application/pdf"})}
   finally{const f=document.getElementById("oSlipPrint");if(f)f.remove()}}
+// 保存した作業伝票の「加工内容」の欄（見出しのすぐ下）。内職の入力に使う
+function slipWork(o){const g=o&&o.slipGrid;if(!g||!g.v)return "";const k=Object.keys(g.c).find(k=>nrm(g.c[k][0])==="加工内容");if(!k)return "";const [r,c]=k.split(",").map(Number),m=g.m.find(m=>r+1>=m[0]&&r+1<=m[2]&&c>=m[1]&&c<=m[3]);
+  return String((g.c[m?m[0]+","+m[1]:(r+1)+","+c]||[""])[0]).trim()}
 const SENDX={}; // 案件ID → 追加で空白にした欄（この端末でアプリを開いている間だけ）
 function slipSend(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g){toast("この案件には作業伝票が保存されていません");return}
   if(!g.v){toast("古い形の伝票です。案件画面の「伝票Excelを入れ直す」のあとで使えます");return}
@@ -963,5 +966,5 @@ const css=document.createElement("style");css.textContent=`
 @media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink,slipSend,numOf};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink,slipSend,slipWork,numOf};
 })();
