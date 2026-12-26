@@ -227,6 +227,22 @@ details .njitem{margin-top:8px}
 .njt th{background:var(--head);font-size:12px;white-space:nowrap;position:sticky;top:0}.njt tr[data-go]{cursor:pointer}.njt tr[data-go]:hover td{background:var(--bg)}
 .njt td:first-child{white-space:nowrap}.njt td:first-child .mini{display:block;margin-top:4px}.njt .nm{font-weight:700;min-width:120px}.njt .wk{min-width:150px}
 .njt tr.late td:first-child{box-shadow:inset 4px 0 #c0392b}.njt tr.soon td:first-child{box-shadow:inset 4px 0 var(--warn)}
+/* 引取・納品表：オレンジ＝引取、緑＝納品（藤本さんの管理表と同じ色分け） */
+.pvtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}.pvtile{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:0}
+.pvtile[aria-pressed="true"]{outline:3px solid var(--navy);outline-offset:-1px}.pvtile.none{opacity:.65}.pvtile b{font-size:14px;overflow-wrap:anywhere}.pvn{font-size:22px;font-weight:800;line-height:1.1}.pvn small{font-size:12px;font-weight:600}.pvl{font-size:13px;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.pvl i{font-style:normal;font-size:12px}.pvl i.pk{color:var(--c-gai)}.pvl i.dl{color:var(--c-shi)}.pvtile .chip{align-self:flex-start}
+.pvsec{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}.pvh{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--head)}.pvh strong{font-size:16px}.pvnone{padding:12px;color:var(--muted);font-size:14px}
+.pvtw{overflow-x:auto}.pvt{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;font-size:13px;font-variant-numeric:tabular-nums}.pvt th,.pvt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:center}
+.pvt thead th{padding:6px 4px;font-size:12px;white-space:nowrap}.pvt thead .pk{background:var(--c-gai);color:var(--surface)}.pvt thead .dl{background:var(--c-shi);color:var(--surface)}
+.pvt td{height:62px}.pvt thead th{width:66px}.pvt thead th.lf{width:88px}.pvt .pvi{display:block}.pvt td.pk{background:var(--c-gai-bg)}.pvt td.dl{background:var(--c-shi-bg)}.pvt tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;width:270px;min-width:200px;padding:6px 8px;box-sizing:border-box;font-weight:400}
+.pvt .lf{position:sticky;z-index:1;width:88px;box-sizing:border-box}.pvt .lf.pk{right:88px;border-left:2px solid var(--muted)}.pvt .lf.dl{right:0}.lf b,.pvg b{font-size:18px}.lf small,.pvg small{font-size:11px}b.ok{color:var(--c-shi)}b.ov{color:#c0392b}
+.pvt tr.late>th:first-child{box-shadow:inset 4px 0 #c0392b}.pvt tr.soon>th:first-child{box-shadow:inset 4px 0 var(--warn)}
+.pvi{font:inherit;font-weight:800;font-size:15px;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;overflow-wrap:anywhere}.pvi:hover{text-decoration:underline}.pvq{display:inline-block;background:var(--kraft-soft);border-radius:4px;padding:1px 8px;font-weight:700;margin:3px 0}.pvs{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.mv{font:inherit;color:inherit;background:none;border:0;cursor:pointer;width:100%;height:100%;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.mv span{font-size:12px}.mv b{font-size:15px}.mv:hover{background:rgba(128,128,128,.14)}.mv.add{color:var(--muted);font-size:18px}
+.pvc{display:none}.pvg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pvg>div{border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center}.pvg .pk{background:var(--c-gai-bg)}.pvg .dl{background:var(--c-shi-bg)}.pvg>div>b{font-size:24px}.pvg>div>span{font-size:12px}
+.pvg .mv{height:auto;flex-direction:row;border-top:1px solid var(--line)}.pvg .mv.add{font-size:14px;font-weight:700;color:var(--ink)}
+@media(max-width:700px){.pvtw{display:none}.pvc{display:grid;gap:8px;padding:8px}.pvtiles{grid-template-columns:repeat(2,1fr)}}
+.njdlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;width:min(92vw,380px)}.njdlg::backdrop{background:rgba(0,0,0,.4)}.njdlg{box-sizing:border-box}.njdf{display:grid;gap:12px}.njdf input,.njdf>.btn{width:100%;box-sizing:border-box}.mvk{font-weight:700;padding:6px 10px;border-radius:8px}.mvk.pk{background:var(--c-gai-bg);color:var(--c-gai)}.mvk.dl{background:var(--c-shi-bg);color:var(--c-shi)}.mverr{color:#c0392b;font-weight:700}.mverr:empty{display:none}
 .faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
 .fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
 .fxt{border-collapse:collapse;width:100%;min-width:640px;font-size:12px;table-layout:fixed}.fxt th,.fxt td{border:1px solid #000;padding:5px 4px;vertical-align:middle;word-break:break-word;color:#000}
@@ -278,7 +294,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|ext|bo|hm|ha|hr|hs):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了・新しい作業伝票を見た時刻
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|njs|ord|shs|ext|bo|hm|ha|hr|hs):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了・新しい作業伝票を見た時刻
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -309,12 +325,26 @@ const fbNew=()=>{let seen=0;try{seen=Number(localStorage.getItem(FB_SEEN)||0)}ca
 // 内職（刑務所・拘置所へ頼む紙袋の手作業）: one row "nj:<time><random>" per job (place, item, qty, inDate, work, due1-3, note, st).
 // The FAX用紙（加工予定表）'s bottom 備考 is kept per place in row "njn:<place>". Everyone can read and change everything.
 const NJ_BASE=["広島刑務所","広島拘置所"];let NJ_PLACES=NJ_BASE.slice();const NJ_ST=["作業中","随時引き取り","完了"],NJ_OLD={"持ち込み前":"作業中","完了":"随時引き取り","引取・出荷済み":"完了"},NJ_SHORT={"広島刑務所":"刑務所","広島拘置所":"拘置所"};
-const NJ={place:"すべて",fax:"まとめて",pick:null,mode:"表"};
+const NJ={place:"すべて",fax:"まとめて",pick:null,mode:"引納"};
 // 外部の施設（B型など）：行 "ext:<依頼先>"={place,sid,url}。その依頼先の内職だけを別のスプレッドシートに入れ、施設の方はそれだけを見る（cloud.js）
 const EXTV=()=>!!(window.Cloud&&Cloud.enabled&&Cloud.extPlace); // 施設の方の「内職だけ」の画面
 const extRows=()=>MISC.filter(x=>String(x.id).startsWith("ext:")&&x.place);
 const extLink=x=>location.origin+location.pathname+"?ext="+encodeURIComponent(x.sid);
-function njPlacesNow(){NJ_PLACES=EXTV()?[Cloud.extPlace]:[...NJ_BASE,...extRows().map(x=>x.place).filter(p=>!NJ_BASE.includes(p))];NJ_PLACES.forEach(p=>{if(!NJ_SHORT[p])NJ_SHORT[p]=p})}
+function njPlacesNow(){NJ_PLACES=EXTV()?[Cloud.extPlace]:[...new Set([...NJ_BASE,...extRows().map(x=>x.place),...njSlots().map(z=>z.name)])];NJ_PLACES.forEach(p=>{if(!NJ_SHORT[p])NJ_SHORT[p]=p})}
+// 一般内職は5社の予定（藤本さん、名前は未定）。名前が決まるまでは「一般内職1〜5」の枠。名前は行 "njs:<番号>"={place}。
+// アプリに参加した方（workers.js の people）がいる分だけ、名前のない空の枠は減る。枠と同じ名前で参加登録すると、その枠の内職はそのまま引き継ぐ
+const NJ_SLOTS=5;
+function njSlots(){if(EXTV())return [];const ppl=HW.people().map(x=>x.place),l=[];for(let n=1;n<=NJ_SLOTS;n++){const r=MISC.find(y=>y.id==="njs:"+n),name=r&&r.place||"一般内職"+n;if(!ppl.includes(name))l.push({n,name,named:!!(r&&r.place)})}
+  const used=z=>z.named||MISC.some(y=>isNj(y)&&y.place===z.name);let free=NJ_SLOTS-ppl.length-l.filter(used).length;return l.filter(z=>used(z)||free-->0)}
+const njSlotOf=pl=>njSlots().find(z=>z.name===pl);
+const njIsHome=pl=>HW.isHome(pl)||!!njSlotOf(pl);
+// 引取・納品の記録（藤本さんの「引取・納品管理表」と同じ）：nj 行の moves=[{i,k:"引取"/"納品",d,q,by}]。残り＝枚数−合計
+const njMv=(x,k)=>(x.moves||[]).filter(m=>m.k===k).sort((a,b)=>(a.d||"").localeCompare(b.d||""));
+const njNum=v=>ORD.numOf(String(v??"").normalize("NFKC")); // 「１，２００枚」のような全角も読む
+const njTot=x=>njNum(x.qty);
+const njLeft=(x,k)=>njTot(x)-njMv(x,k).reduce((n,m)=>n+(+m.q||0),0);
+const n3=n=>Number(n||0).toLocaleString("ja-JP");
+const mdS=d=>d?`${+d.slice(5,7)}/${+d.slice(8,10)}`:"";
 const isNj=x=>String(x.id).startsWith("nj:");
 const njList=()=>MISC.filter(isNj).map(x=>{if(!x.stv2){if(NJ_OLD[x.st])x.st=NJ_OLD[x.st];if(!NJ_ST.includes(x.st))x.st=NJ_ST[0];x.stv2=1}return x}).sort((a,b)=>(a.inDate||"0").localeCompare(b.inDate||"0")||a.at-b.at);
 const njOpen=()=>njList().filter(x=>x.st!==NJ_ST[2]);
@@ -322,6 +352,49 @@ const njNote=pl=>MISC.find(y=>y.id==="njn:"+pl);
 // 納期 is free text like "12/21 完" or "随時"; read the first 月/日 in it (the nearest year) to warn before it is late
 function njDue(x){const m=String(x.due1||"").match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/);if(!m)return null;const now=new Date();let d=new Date(now.getFullYear(),+m[1]-1,+m[2]);
   if(d-now>200*864e5)d.setFullYear(d.getFullYear()-1);else if(now-d>160*864e5)d.setFullYear(d.getFullYear()+1);return ymd(d)}
+function njDlg(html){let d=document.getElementById("njDlg");if(d)d.remove();d=document.createElement("dialog");d.id="njDlg";d.className="njdlg";d.innerHTML=html;document.body.appendChild(d);d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-dx]"))d.close()});d.showModal();return d}
+// 引取・納品を1回分記録する（mid があれば直す）
+function njMove(id,k,mid){const x=MISC.find(y=>y.id===id);if(!x)return;const m=(x.moves||[]).find(y=>y.i===mid),left=njLeft(x,k)+(m?+m.q||0:0);
+  const d=njDlg(`<form class="njdf"><strong>${esc(x.item)}</strong><div class="mvk ${k==="引取"?"pk":"dl"}">${k}${m?"の記録を直す":"を記録する"}</div>
+    <label>${k}日<input type="date" id="mvD" value="${esc(m?m.d:ymd(new Date()))}" required></label>
+    <label>数量（枚）<input id="mvQ" inputmode="numeric" autocomplete="off" value="${m?esc(m.q):njTot(x)&&left>0?left:""}"></label>
+    <span class="note">${njTot(x)?`枚数 ${n3(njTot(x))}枚・この記録の前の${k}残り ${n3(left)}枚`:"この内職は枚数が入っていないので、残りは計算されません。"}</span><div class="mverr" role="alert"></div>
+    <button class="btn primary xl" type="submit">${m?"直す":"記録する"}</button><div class="btns">${m?'<button class="btn" type="button" id="mvX">この記録を消す</button>':""}<button class="btn" type="button" data-dx>やめる</button></div></form>`);
+  const done=(f,msg)=>{const r=MISC.find(y=>y.id===id);if(!r){d.close();toast("この内職は見つかりません");return}r.moves=(r.moves||[]).slice();f(r);r.upd=Date.now();r.updBy=Cloud.user||"";save();d.close();render();toast(njTot(r)&&njLeft(r,"引取")<=0&&njLeft(r,"納品")<=0?"引取も納品もすべて終わりました。「完了にする」で一覧から外せます":msg)};
+  d.querySelector("form").onsubmit=e=>{e.preventDefault();const dt=d.querySelector("#mvD").value,q=njNum(d.querySelector("#mvQ").value);
+    if(!dt||!q){d.querySelector(".mverr").textContent=dt?"数量を入れてください":"日付を入れてください";return}
+    done(r=>{const n={i:mid||Date.now().toString(36)+Math.random().toString(36).slice(2,5),k,d:dt,q,by:Cloud.user||""};const at=r.moves.findIndex(y=>y.i===mid);if(at<0)r.moves.push(n);else r.moves[at]=n},`${k} ${mdS(dt)}・${n3(q)}枚を記録しました`)};
+  const b=d.querySelector("#mvX");if(b)b.onclick=()=>{if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消えます";return}done(r=>{r.moves=r.moves.filter(y=>y.i!==mid)},"記録を消しました")}}
+// 一般内職の枠に名前を付ける・変える（その枠の内職と、つないだ案件の作業先の名前も変える）
+function njRename(n){const z=njSlots().find(y=>y.n===n);if(!z)return;
+  const d=njDlg(`<form class="njdf"><strong>一般内職${n}の名前</strong><label>会社名・お名前<input id="nsN" autocomplete="off" value="${z.named?esc(z.name):""}" placeholder="決まったら入れてください"></label><div class="mverr" role="alert"></div>
+    <button class="btn primary xl" type="submit">保存</button><button class="btn" type="button" data-dx>やめる</button></form>`);
+  d.querySelector("form").onsubmit=e=>{e.preventDefault();const v=d.querySelector("#nsN").value.trim(),nm=v||"一般内職"+n,cur=njSlots().find(y=>y.n===n);if(!cur){d.close();return}const old=cur.name;
+    if(nm!==old){if(NJ_PLACES.includes(nm)||HW.isHome(nm)||["すべて",HW.GROUP,"まとめて"].includes(nm)||/^一般内職[1-5]$/.test(v)&&nm!=="一般内職"+n){d.querySelector(".mverr").textContent="同じ名前の依頼先があります";return}
+      let r=MISC.find(y=>y.id==="njs:"+n);if(!r){r={id:"njs:"+n,name:"一般内職の枠"};MISC.push(r)}r.place=v;
+      MISC.filter(y=>isNj(y)&&y.place===old).forEach(y=>{y.place=nm;y.upd=Date.now();const o=njOrd(y),m=o&&(o.materials||[]).find(q=>q.item==="内職加工");if(m&&m.supplier)m.supplier=String(m.supplier).split("・").map(t=>t.trim()===old?nm:t).join("・")});
+      if(NJ.place===old)NJ.place=nm;njPlacesNow();save()}d.close();render();toast("保存しました")}}
+// 引取・納品表：依頼先ごとに、品名・枚数・引取日/納品日・残り。PCは表、スマホは1件ずつの枠（CSSで切り替え）
+function njBoard(all,open){
+  const sum=(l,k)=>l.reduce((n,x)=>n+Math.max(0,njLeft(x,k)),0),sh=p=>esc(NJ_SHORT[p]||p),ks=["引取","納品"],cl={"引取":"pk","納品":"dl"};
+  const act=all.filter(x=>x.st!==NJ_ST[2]),of=p=>act.filter(x=>x.place===p);
+  const places=[...NJ_PLACES,...new Set(act.map(x=>x.place).filter(p=>!NJ_PLACES.includes(p)))];
+  const tile=p=>{const l=of(p),z=njSlotOf(p),late=l.filter(x=>njWarn(x)==="late").length;return `<button type="button" class="pvtile${l.length?"":" none"}" aria-pressed="${NJ.place===p}" data-pl="${esc(p)}"><b>${sh(p)}</b><span class="pvn">${l.length}<small>件</small></span>${l.length?`<span class="pvl"><i class="pk">引取残り</i>${n3(sum(l,"引取"))}</span><span class="pvl"><i class="dl">納品残り</i>${n3(sum(l,"納品"))}</span>`:`<span class="pvl">${z&&!z.named?"名前未定":"依頼なし"}</span>`}${late?`<span class="chip njlate">納期すぎ ${late}</span>`:""}</button>`};
+  let P=4;const cols=l=>Math.max(4,...l.map(x=>Math.max(...ks.map(k=>njMv(x,k).length))+1));
+  const left=(x,k)=>{if(!njTot(x))return '<span class="note">—</span>';const n=njLeft(x,k);return n>0?`<b>${n3(n)}</b>`:n===0?'<b class="ok">0<small> 済</small></b>':`<b class="ov">${n3(-n)}<small> 多い</small></b>`};
+  const st=x=>`<span class="chip njst s${Math.max(0,NJ_ST.indexOf(x.st))}">${esc(x.st)}</span>${njWarn(x)==="late"?'<span class="chip njlate">納期すぎ</span>':njWarn(x)==="soon"?'<span class="chip njsoon">納期まぢか</span>':""}`;
+  const fin=x=>njTot(x)&&ks.every(k=>njLeft(x,k)<=0)?`<button type="button" class="mini" data-njfin="${x.id}">完了にする</button>`:"";
+  const due=x=>x.due1?`<span class="note">納期 ${esc(x.due1)}</span>`:"";
+  const cell=(x,k,n)=>{const l=njMv(x,k),m=l[n];return `<td class="${cl[k]}">${m?`<button type="button" class="mv" data-mv="${x.id}|${k}|${m.i}" aria-label="${k} ${mdS(m.d)} ${n3(m.q)}枚を直す"><span>${mdS(m.d)}</span><b>${n3(m.q)}</b></button>`:n===l.length?`<button type="button" class="mv add" data-mv="${x.id}|${k}|" aria-label="${esc(x.item)}の${k}を記録">＋</button>`:""}</td>`};
+  const tr=x=>`<tr class="${njWarn(x)}"><th scope="row"><button type="button" class="pvi" data-go="naiedit" data-arg="${x.id}">${esc(x.item)}</button><div class="pvq">${esc(x.qty)||"枚数なし"}</div><div class="pvs">${st(x)}${due(x)}${fin(x)}</div></th>${Array.from({length:P},(_,n)=>ks.map(k=>cell(x,k,n)).join("")).join("")}${ks.map(k=>`<td class="lf ${cl[k]}">${left(x,k)}</td>`).join("")}</tr>`;
+  const cd=x=>`<div class="njitem ${njWarn(x)}"><div class="row">${st(x)}</div><button type="button" class="pvi" data-go="naiedit" data-arg="${x.id}">${esc(x.item)}<span class="njqty">${esc(x.qty)||"枚数なし"}</span></button>${due(x)}
+    <div class="pvg">${ks.map(k=>`<div class="${cl[k]}"><span>${k}残り</span>${left(x,k)}${njMv(x,k).map(m=>`<button type="button" class="mv" data-mv="${x.id}|${k}|${m.i}">${mdS(m.d)}　<b>${n3(m.q)}</b></button>`).join("")}<button type="button" class="mv add" data-mv="${x.id}|${k}|">＋ ${k}を記録</button></div>`).join("")}</div>${fin(x)}</div>`;
+  const sec=p=>{const l=open.filter(x=>x.place===p),z=njSlotOf(p);if(!l.length&&NJ.place!==p)return "";P=cols(l);
+    return `<section class="pvsec"><div class="pvh"><strong>${esc(p)}</strong>${z?`<button type="button" class="mini" data-njname="${z.n}">${z.named?"名前を変える":"名前を入れる"}</button>`:""}<span class="grow"></span><button type="button" class="mini" data-go="naiedit" data-arg="pl:${esc(p)}">＋ 依頼する</button></div>
+      ${l.length?`<div class="pvtw"><table class="pvt"><thead><tr><th>品名 / 枚数</th>${Array.from({length:P},()=>'<th class="pk">引取日</th><th class="dl">納品日</th>').join("")}<th class="lf pk">引取残り</th><th class="lf dl">納品残り</th></tr></thead><tbody>${l.map(tr).join("")}</tbody></table></div><div class="pvc">${l.map(cd).join("")}</div>`:'<div class="pvnone">今はお願いしている内職はありません。</div>'}</section>`};
+  return `<div class="pvtiles"><button type="button" class="pvtile" aria-pressed="${NJ.place==="すべて"}" data-pl="すべて"><b>すべて</b><span class="pvn">${act.length}<small>件</small></span>${act.length?`<span class="pvl"><i class="pk">引取残り</i>${n3(sum(act,"引取"))}</span><span class="pvl"><i class="dl">納品残り</i>${n3(sum(act,"納品"))}</span>`:""}</button>${places.map(tile).join("")}</div>
+    ${places.map(sec).join("")||'<div class="card"><span class="note">進行中の内職はありません。「＋ 新しく依頼する」で入れると、依頼先ごとの表になります。</span></div>'}
+    <span class="note">＋ を押すと、日付と数量を記録できます。記録した日付を押すと直せます。残りは「枚数 − 記録した数量の合計」です。</span>`}
 function njWarn(x){if(x.st===NJ_ST[2])return "";const d=njDue(x);if(!d)return "";const t=ymd(new Date());if(d<t)return "late";if(d<=addDays(t,3))return "soon";return ""}
 // 内職と案件・進捗をつなぐ（nj 行の ord＝案件ID）。品名と物件名の近さ（同じ文字の並びの長さ）で候補を出す
 const njKey=s=>String(s||"").normalize("NFKC").replace(/[\s()（）「」『』【】［］\[\]・,、。.\-_/]/g,"").toLowerCase();
@@ -783,7 +856,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v102";
+const APP_VER="v103";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1199,7 +1272,8 @@ const VIEWS={
       }};
   },
   nai(){
-    const all=njList(),pl=NJ.place,homes=HW.people().length,inPl=x=>pl==="すべて"||(pl===HW.GROUP?HW.isHome(x.place):x.place===pl);
+    njPlacesNow();
+    const all=njList(),pl=NJ.place,board=NJ.mode==="引納"&&!EXTV(),homes=NJ_PLACES.some(njIsHome),inPl=x=>pl==="すべて"||(pl===HW.GROUP?njIsHome(x.place):x.place===pl);
     const open=all.filter(x=>inPl(x)&&x.st!==NJ_ST[2]).sort((a,b)=>(njDue(a)||"9999").localeCompare(njDue(b)||"9999")),fin=all.filter(x=>inPl(x)&&x.st===NJ_ST[2]).reverse();
     const cnt=s=>open.filter(x=>x.st===s).length;
     const card=x=>{const w=njWarn(x),i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1];
@@ -1212,12 +1286,12 @@ const VIEWS={
         <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
     return {title:"内職進捗スケジュール",html:`
       ${EXTV()?`<div class="card"><strong>${esc(Cloud.extPlace)} さま</strong><span class="note">株式会社東洋ビジネスからお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めてください。</span></div>`
-      :`<div class="note">${esc([...NJ_PLACES.filter(p=>!HW.isHome(p)),HW.GROUP].join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。<br>担当：刑務所・拘置所は藤本さん・広実さん、一般内職は西さん</div>
-      <div class="seg" id="njpl">${["すべて",...NJ_PLACES.filter(p=>!HW.isHome(p)),...(homes?[HW.GROUP]:[])].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:esc(NJ_SHORT[k]||k)}</button>`).join("")}</div>`}
+      :`<div class="note">${esc([...NJ_PLACES.filter(p=>!njIsHome(p)),HW.GROUP].join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。<br>担当：刑務所・拘置所は藤本さん・広実さん、一般内職は西さん</div>
+      <div class="seg" id="njpl" ${board?"hidden":""}>${["すべて",...NJ_PLACES.filter(p=>!njIsHome(p)),...(homes?[HW.GROUP]:[])].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:esc(NJ_SHORT[k]||k)}</button>`).join("")}</div>`}
       <div class="njsum">${NJ_ST.map((s,k)=>`<div class="s${k}"><b>${s===NJ_ST[2]?fin.length:cnt(s)}</b><span>${s}</span></div>`).join("")}</div>
       <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ ${EXTV()?"内職を入れる":"新しく依頼する"}</button>${EXTV()?"":`<button class="btn" data-go="hw">🙋 一般内職の募集</button><button class="btn" data-go="naislip">📄 作業伝票を選んで送る</button><button class="btn" data-go="naifax" data-arg="${NJ_BASE.includes(pl)?pl:"まとめて"}">🖨 FAX用紙（加工予定表）</button>`}</div>
-      <div class="seg" id="njmode"><span class="note" style="align-self:center">表示：</span>${["表","カード"].map(k=>`<button type="button" aria-pressed="${NJ.mode===k}" data-k="${k}">${k==="表"?"一覧表（Excelのように）":"カード"}</button>`).join("")}</div>
-      ${!open.length?`<div class="card"><span class="note">進行中の内職はありません。</span></div>`:NJ.mode==="表"?`<div class="njtw"><table class="njt"><thead><tr><th>状態</th><th>依頼先</th><th>品名</th><th>数量</th><th>持ち込み</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>備考</th></tr></thead><tbody>${open.map(x=>{const i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1],w=njWarn(x);
+      <div class="seg" id="njmode"><span class="note" style="align-self:center">表示：</span>${(EXTV()?["表","カード"]:["引納","表","カード"]).map(k=>`<button type="button" aria-pressed="${NJ.mode===k||k==="表"&&NJ.mode==="引納"&&EXTV()}" data-k="${k}">${{"引納":"引取・納品表","表":"一覧表（納期・加工内容）","カード":"カード"}[k]}</button>`).join("")}</div>
+      ${board?njBoard(all,open):!open.length?`<div class="card"><span class="note">進行中の内職はありません。</span></div>`:NJ.mode!=="カード"?`<div class="njtw"><table class="njt"><thead><tr><th>状態</th><th>依頼先</th><th>品名</th><th>数量</th><th>持ち込み</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>備考</th></tr></thead><tbody>${open.map(x=>{const i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1],w=njWarn(x);
         return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}${njSlipBtn(x,"mini")}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
       <span class="note">行を押すと直せます。「→」ボタンで状態を次に進めます。${EXTV()?"":"📋 は案件・進捗とつながっている内職です。"}スマホでは表を横に動かせます。</span>`:open.map(card).join("")}
       ${fin.length?`<details class="card"><summary><strong>完了（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
@@ -1225,7 +1299,7 @@ const VIEWS={
         <span class="note">Claudeが作った取り込みファイル（.json）を選びます。同じものは二重に入りません。</span>
         <input type="file" id="njimp" accept=".json,application/json"></details>`}`,
       after(){
-        $("#njmode").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.mode=b.dataset.k;render()};
+        $("#njmode").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.mode=b.dataset.k;if(NJ.mode!=="引納"&&njIsHome(NJ.place))NJ.place=HW.GROUP;render()};
         if($("#njpl"))$("#njpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.place=b.dataset.k;render()};
         if($("#njimp"))$("#njimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;
           try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(x=>x&&x.item&&x.place))throw new Error("形式が違います");let n=0;
@@ -1234,6 +1308,10 @@ const VIEWS={
             save();render();toast(`${n}件を取り込みました`)}catch(err){toast("取り込めませんでした："+err.message)}};
         $("#view").onclick=e=>{
           const sb=e.target.closest("[data-njslip]");if(sb){e.stopPropagation();ORD.slipSend(sb.dataset.njslip);return}
+          const tl=e.target.closest("[data-pl]");if(tl){NJ.place=tl.dataset.pl;render();return}
+          const mv=e.target.closest("[data-mv]");if(mv){const [i,k,m]=mv.dataset.mv.split("|");njMove(i,k,m);return}
+          const rn=e.target.closest("[data-njname]");if(rn){njRename(+rn.dataset.njname);return}
+          const fb=e.target.closest("[data-njfin]");if(fb){const x=MISC.find(y=>y.id===fb.dataset.njfin);if(!x)return;x.st=NJ_ST[2];x.upd=Date.now();x.updBy=Cloud.user||"";njSync(x);save();render();toast(`「完了」にしました${x.ord?"（案件にも反映）":""}`);return}
           const nb=e.target.closest("[data-njnext]");if(nb){e.stopPropagation();const x=MISC.find(y=>y.id===nb.dataset.njnext);if(!x)return;const i=NJ_ST.indexOf(x.st);x.st=NJ_ST[Math.min(NJ_ST.length-1,i+1)];
             x.upd=Date.now();x.updBy=Cloud.user||"";njSync(x);save();render();toast(`「${x.st}」にしました${x.ord?"（案件にも反映）":""}`);return}
           const rb=e.target.closest("[data-njroute]");if(rb){const x=MISC.find(y=>y.id===rb.dataset.njroute);if(x&&njToRoute(x)){toast(`周回に入れました（持って帰る：${x.item}）`);go("route")}return}
@@ -1241,8 +1319,9 @@ const VIEWS={
       }};
   },
   naiedit(arg){
+    njPlacesNow();
     const ex=arg&&String(arg).startsWith("nj:")?MISC.find(y=>y.id===arg):null;
-    if(ex)njList();const x=ex?Object.assign({},ex):{place:arg==="pl:"+HW.GROUP?(HW.people()[0]||{place:NJ_PLACES[0]}).place:arg&&String(arg).startsWith("pl:")?arg.slice(3):NJ_PLACES[0],item:"",qty:"",inDate:"",work:"",due1:"",due2:"",due3:"",note:"",st:NJ_ST[0]};
+    if(ex)njList();const x=ex?Object.assign({},ex):{place:arg==="pl:"+HW.GROUP?(NJ_PLACES.find(njIsHome)||NJ_PLACES[0]):arg&&String(arg).startsWith("pl:")?arg.slice(3):NJ_PLACES[0],item:"",qty:"",inDate:"",work:"",due1:"",due2:"",due3:"",note:"",st:NJ_ST[0]};
     const fromOrd=!ex&&arg&&String(arg).startsWith("ord:")?MISC.find(o=>o.id===arg):null;
     if(fromOrd){const m=(fromOrd.materials||[]).find(m=>m.item==="内職加工")||{};const n=String(m.qty||fromOrd.qty||"").replace(/[^\d０-９,]/g,"");
       Object.assign(x,{ord:fromOrd.id,item:fromOrd.name||"",qty:n?n+"枚":"",work:m.spec||""});const sp=String(m.supplier||"");const pl=NJ_PLACES.find(p=>sp.includes(NJ_SHORT[p]));if(pl)x.place=pl}
@@ -1286,7 +1365,7 @@ const VIEWS={
           const live=ex&&MISC.find(y=>y.id===ex.id);const row=live||ex||{id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
           const oldOrd=row.ord;Object.assign(row,v,{place:x.place,st:x.st,stv2:1,name:"内職："+v.item,upd:Date.now(),updBy:Cloud.user||"",ord:$("#n-ord").value||undefined});if(!live)MISC.push(row);
           njSync(row,oldOrd);
-          NJ.place=NJ.place==="すべて"?"すべて":HW.isHome(x.place)?HW.GROUP:x.place;save();if(fromHw)HW.asked(arg,row);back();toast("保存しました")};
+          NJ.place=NJ.place==="すべて"?"すべて":NJ.mode!=="引納"&&njIsHome(x.place)?HW.GROUP:x.place;save();if(fromHw)HW.asked(arg,row);back();toast("保存しました")};
         if($("#ndel"))$("#ndel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
           if(ex.ord)njSync(Object.assign({},ex,{gone:true}));MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
       }};
