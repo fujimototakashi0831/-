@@ -170,6 +170,8 @@ function mergeSlip(old,n){const o=JSON.parse(JSON.stringify(old)),ch=[];
     if(d.length)ch.push(`${m.item}：${d.join("、")}`);out.push(m)}
   om.forEach((m,j)=>{if(used.has(j))return;if(prog(m)||m.item==="内職加工")out.push(m);else ch.push(`− ${m.item}（新しい伝票にないので外しました）`)});
   o.materials=out;o.slipGrid=n.slipGrid;o.slipSheet=n.slipSheet;o.slipCount=n.slipCount;
+  ch.push(...slipToNj(old,o,true));
+  if(!njLinked(o).length)njLike(o).forEach(x=>ch.push(`内職進捗の「${x.item}」（${NJ_SHORT[x.place]||x.place}）は、この案件とつながっていないので変わりません。先に案件の画面で「この案件とつなぐ」を押してから、伝票を入れ直してください`));
   o._over={old:old.slipGrid||null,ch,fresh:n};return o}
 /* PC：作業伝票ファイルをドラッグ＆ドロップで読み込む（案件一覧の画面のどこに落としてもよい） */
 let dropOn=false;
@@ -404,8 +406,8 @@ function vOrder(arg){
         if(newly){v.shipDoneAt=Date.now();v.shipDoneBy=myEmail();v.shipDoneName=who()}else if(!now){delete v.shipDoneAt;delete v.shipDoneBy;delete v.shipDoneName}
         const fresh=imported&&slipIsNew(v,over);if(fresh)slipMark(v);
         DELETED=DELETED.filter(x=>x!==v.id);
-        const i=MISC.findIndex(x=>x.id===v.id);if(i<0)MISC.push(row);else MISC[i]=row;
-        if(imported)IMP=null;save();back();toast(over?"変更した伝票の内容で上書きしました":"保存しました");if(newly)notifyShip(v);if(fresh)notifySlip(v);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
+        const i=MISC.findIndex(x=>x.id===v.id),prev=i<0?null:MISC[i];if(i<0)MISC.push(row);else MISC[i]=row;const nc=slipToNj(prev,v);
+        if(imported)IMP=null;save();back();toast((over?"変更した伝票の内容で上書きしました":"保存しました")+(nc.length?`（内職進捗 ${nc.length}件にも変更を出しました）`:""));if(newly)notifyShip(v);if(fresh)notifySlip(v);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
       if(q("#fDel"))q("#fDel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消します（元に戻せません）";return}
         MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました");if(!imported)slipPhDel(src&&src.slipGrid)};
     }}}
@@ -428,7 +430,7 @@ function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr
 // 登録済みの案件に作業伝票（表と写真）だけ入れ直す。ほかの項目は変えない
 async function reSlip(id,file){if(!file)return;if(!/\.xlsx$/i.test(file.name)){toast("Excelの作業伝票（.xlsx）を入れてください");return}
   try{const n=parseSlip(await readBook(await file.arrayBuffer()));if(!n.slipGrid){toast("作業伝票のシートが見つかりませんでした");return}await slipPrep(n.slipGrid);
-    const cur=all().find(x=>x.id===id);if(!cur){toast("この案件が見つかりません");return}const old=cur.slipGrid,fresh=!old;cur.slipGrid=n.slipGrid;if(fresh)slipMark(cur);cur.updated=Date.now();cur.updatedBy=who();save();render();
+    const cur=all().find(x=>x.id===id);if(!cur){toast("この案件が見つかりません");return}const old=cur.slipGrid,fresh=!old,prev={...cur,materials:JSON.parse(JSON.stringify(cur.materials||[]))};cur.slipGrid=n.slipGrid;if(old)slipToNj(prev,cur);if(fresh)slipMark(cur);cur.updated=Date.now();cur.updatedBy=who();save();render();
     toast(n.slipGrid.img?`作業伝票を入れ直しました（写真${n.slipGrid.img.length}枚）`:"作業伝票を入れ直しました");if(fresh)notifySlip(cur);await slipUpload(id);slipPhDel(old)}
   catch(err){console.error(err);toast("読み込めませんでした（.xlsx の作業伝票か確認してください）")}}
 // 写真の縦の位置は、表示された行の位置に合わせる（文字が折り返して行が高くなっても枠からずれないように）
@@ -542,6 +544,23 @@ async function slipPdf(g,title){
 // 保存した作業伝票の「加工内容」の欄（見出しのすぐ下）。内職の入力に使う
 function slipWork(o){const g=o&&o.slipGrid;if(!g||!g.v)return "";const k=Object.keys(g.c).find(k=>nrm(g.c[k][0])==="加工内容");if(!k)return "";const [r,c]=k.split(",").map(Number),m=g.m.find(m=>r+1>=m[0]&&r+1<=m[2]&&c>=m[1]&&c<=m[3]);
   return String((g.c[m?m[0]+","+m[1]:(r+1)+","+c]||[""])[0]).trim()}
+/* 変更した作業伝票（案件）を、つながっている進行中の内職へ反映する。前の案件と同じ値だった 品名・枚数・加工内容 だけを新しい値にし、
+   内職のほうで直してある値（数を分けて依頼した、特殊な加工を足した など）は変えずに「確認してください」と知らせる。nj 行の chg に残し、「確認した」を押すまで内職進捗に出す */
+function slipToNj(old,v,dry){if(!old||typeof njList!=="function")return [];
+  const nk=t=>String(t||"").normalize("NFKC").replace(/\s/g,""),nj=o=>(o.materials||[]).find(m=>m.item==="内職加工")||{},qn=t=>numOf(nk(t)),mo=nj(old),mv=nj(v),out=[];
+  if(!dry&&mv.item&&qn(mv.qty)&&qn(mv.qty)===qn(mo.qty)&&qn(mv.qty)===qn(old.qty)&&qn(v.qty))mv.qty=v.qty;
+  const oq=qn(mo.qty)||qn(old.qty),nq=qn(mv.qty)&&!(qn(mv.qty)===qn(mo.qty)&&qn(mv.qty)===qn(old.qty))?qn(mv.qty):qn(v.qty),ow=slipWork(old),nw=slipWork(v);
+  if(!dry&&nw&&mv.item&&nk(mv.spec)&&nk(mv.spec)===nk(ow))mv.spec=nw;
+  for(const x of njLinked(v)){if(x.st===NJ_ST[2])continue;const ok=[],ask=[];
+    const put=(f,a,b,lab,unit)=>{if(!dry)x[f]=b;ok.push(`${lab} ${a||"なし"} → ${b}`)};
+    if(v.name&&nk(old.name)!==nk(v.name)){if(nk(x.item)===nk(old.name))put("item",x.item,v.name,"品名");else ask.push(`品名（伝票は「${v.name}」）`)}
+    if(nq&&oq!==nq&&qn(x.qty)!==nq){if(!qn(x.qty)||qn(x.qty)===oq)put("qty",x.qty,nq+"枚","枚数");else ask.push(`枚数（伝票は ${fmt(oq)||"なし"} → ${fmt(nq)}枚、内職は ${x.qty}）`)}
+    if(nw&&nk(ow)!==nk(nw)&&nk(x.work)!==nk(nw)){if(!nk(x.work)||nk(x.work)===nk(ow))put("work",x.work,nw,"加工内容");else ask.push(`加工内容（伝票は「${nw}」）`)}
+    if(v.due&&old.due!==v.due)ask.push(`納期（案件の納期が ${md(old.due)||"なし"} → ${md(v.due)}）`);
+    if(!ok.length&&!ask.length)continue;
+    if(!dry){if(ok.some(t=>t.startsWith("品名")))x.name="内職："+x.item;x.chg={at:Date.now(),by:who(),ok:[...(x.chg&&x.chg.ok||[]),...ok],ask:[...(x.chg&&x.chg.ask||[]).filter(t=>![...ok.map(z=>z.split(" ")[0]),...ask.map(z=>z.split("（")[0])].includes(t.split("（")[0])),...ask]};x.upd=Date.now();x.updBy=who()}
+    out.push(`内職進捗（${NJ_SHORT[x.place]||x.place}）：${[...ok,...ask.map(t=>"要確認 "+t)].join("、")}`)}
+  return out}
 const SENDX={}; // 案件ID → 追加で空白にした欄（この端末でアプリを開いている間だけ）
 function slipSend(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g){toast("この案件には作業伝票が保存されていません");return}
   if(!g.v){toast("古い形の伝票です。案件画面の「伝票Excelを入れ直す」のあとで使えます");return}
