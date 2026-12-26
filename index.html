@@ -388,7 +388,7 @@ function ndItem(x,date){const on=njMv(x,"out").filter(m=>m.d===date).reduce((n,m
   return {id:x.id,name:x.item,q,note:"",parts:ND_PART.map(p=>({on:kou&&(!w.length||w.some(t=>p[3].test(t))),n:q?q*p[1]:""}))}}
 function ndRows(){const l=ND.items.length>1;return [...ND.items.flatMap(i=>[[i.name,i.q?i.q+"枚":"",i.note],...ND_PART.flatMap((p,k)=>i.parts[k].on?[[(l?i.name+"　":"")+p[0],i.parts[k].n?i.parts[k].n+p[2]:"",""]]:[])]),...ND.extra.filter(e=>e.name||e.q).map(e=>[e.name,e.q,""])]}
 function ndSheet(){const r=ndRows(),d=ND.date,n=Math.max(7,r.length);
-  return `<table class="ndt"><colgroup><col style="width:11%"><col style="width:22%"><col style="width:12%"><col style="width:11%"><col></colgroup><tbody><tr><td></td><td colspan="2" class="c t">納品書</td><td></td><td class="c">${+d.slice(0,4)}年${+d.slice(5,7)}月${+d.slice(8,10)}日</td></tr>
+  return `<table class="ndt"><colgroup><col style="width:11%"><col style="width:22%"><col style="width:12%"><col style="width:11%"><col></colgroup><tbody><tr><td></td><td colspan="2" class="c t">納品書</td><td></td><td class="c">発行日　${dayJ(d)}</td></tr>
     <tr><td colspan="2" class="c">${esc(ND.place)}</td><td>様</td><td></td><td class="c">㈱東洋ビジネス</td></tr><tr><td colspan="2">&nbsp;</td><td></td><td></td><td></td></tr>
     <tr><td colspan="2" class="c">品名</td><td>枚数</td><td colspan="2" class="c">備考</td></tr>${Array.from({length:n},(_,k)=>r[k]||["","",""]).map(x=>`<tr><td colspan="2" class="c">${esc(x[0])||"&nbsp;"}</td><td>${esc(x[1])}</td><td colspan="2">${esc(x[2])}</td></tr>`).join("")}
     ${ND.memo?`<tr><td colspan="5" class="ndm">${esc(ND.memo)}</td></tr>`:""}</tbody></table>`}
@@ -398,6 +398,7 @@ const ndLimit=()=>{const d=new Date(),day=d.getDate(),m=new Date(d.getFullYear()
 function ndClean(){const lim=ndLimit(),old=MISC.filter(x=>isNd(x)&&x.date<lim);if(!old.length)return;old.forEach(x=>markDeleted(x.id));MISC=MISC.filter(x=>!old.includes(x));save()}
 function ndKeep(){let r=ND.sid&&MISC.find(x=>x.id===ND.sid);if(!r){r={id:"njn:納品書:"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),at:Date.now()};MISC.push(r);ND.sid=r.id}
   Object.assign(r,{name:"納品書："+ND.place,to:ND.place,date:ND.date,items:JSON.parse(JSON.stringify(ND.items)),extra:JSON.parse(JSON.stringify(ND.extra)),memo:ND.memo,by:Cloud.user||"",upd:Date.now()});save()}
+const dayJ=d=>`${+d.slice(0,4)}年${+d.slice(5,7)}月${+d.slice(8,10)}日`;
 const ndTodo=()=>ND.items.map(i=>[i,MISC.find(x=>x.id===i.id)]).filter(([i,x])=>x&&i.q&&!njMv(x,"out").some(m=>m.d===ND.date));
 /* ---------- 納期・日付をカレンダーで、加工内容をボタンで選ぶ（入力を減らす。藤本さん 12/26）。内職の依頼（naiedit）と募集（workers.js）で使う ----------
    値はこれまでと同じ文字（納期＝「12/21　完」「随時出荷」、日付＝2026-12-21）で隠し input に入れるので、一覧・FAX用紙はそのまま使える */
@@ -950,7 +951,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v112";
+const APP_VER="v113";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1494,14 +1495,14 @@ const VIEWS={
     return {title:"納品書",html:`
       <div class="seg noprint" id="ndpl" style="flex-wrap:wrap">${NJ_PLACES.map(p=>`<button type="button" class="${njIsKei(p)?"kei":""}" aria-pressed="${ND.place===p}" data-k="${esc(p)}">${esc(p)}</button>`).join("")}</div>
       <div class="card noprint" id="ndf"><strong>${esc(ND.place)}あての納品書${ND.sid?"（控えあり）":""}</strong>${ND.sid?'<button type="button" class="btn" id="ndnew">＋ 別の納品書を作る</button>':""}
-        <label>日付${pkIn('id="nd-date"',ND.date,"date","納品書の日付")}</label>
+        <label>発行日（押すと変えられます）${pkIn('id="nd-date"',ND.date,"date","納品書の発行日")}</label>
         <strong>載せる内職</strong>${list.length?`<div class="seg wkc">${list.map(x=>`<button type="button" data-ndi="${x.id}" aria-pressed="${ND.items.some(i=>i.id===x.id)}">${esc(x.item)} ${esc(x.qty)}</button>`).join("")}</div>`:'<span class="note">この依頼先の内職はまだありません。下の「資材」は載せられます。</span>'}
         ${ND.items.map((i,k)=>`<div class="ndi"><b>${esc(i.name)}</b><div class="ndg"><label>製品（枚）<input inputmode="numeric" data-ndq="${k}" value="${esc(i.q)}"></label>${ND_PART.map((p,j)=>`<label><button type="button" class="mini" data-ndp="${k}|${j}" aria-pressed="${i.parts[j].on}">${i.parts[j].on?"✓ ":"＋ "}${p[0]}（${p[2]}）</button><input inputmode="numeric" aria-label="${esc(i.name)}の${p[0]}の数" data-ndn="${k}|${j}" value="${esc(i.parts[j].n)}" ${i.parts[j].on?"":"disabled"}></label>`).join("")}</div><label>備考<input data-ndo="${k}" value="${esc(i.note)}"></label></div>`).join("")}
         <strong>資材を足す</strong><div class="seg wkc">${ND_MAT.map(m=>`<button type="button" data-ndm="${m}">＋ ${m}</button>`).join("")}<button type="button" data-ndm="">＋ ほかの品</button></div>
         ${ND.extra.map((e,k)=>`<div class="ndi"><div class="row"><div class="grow"><label>品名<input data-ndx="${k}|name" value="${esc(e.name)}"></label></div><div class="grow"><label>数量<input data-ndx="${k}|q" value="${esc(e.q)}" placeholder="例：80巻"></label></div></div><div class="seg wkc sm">${["80巻","160巻"].map(v=>`<button type="button" data-ndv="${k}|${v}">${v}</button>`).join("")}<button type="button" data-ndr="${k}">この行を消す</button></div></div>`).join("")}
         <label>連絡事項（任意）<textarea id="nd-memo" rows="2">${esc(ND.memo)}</textarea></label>
         <button class="btn primary xl" id="ndprint">🖨 納品書を印刷する</button>
-        <button class="btn" id="ndrec" ${todo.length?"":"hidden"}>📝 この日付と製品の枚数を「${kn}」に記録する</button></div>
+        <button class="btn" id="ndrec" ${todo.length?"":"hidden"}>📝 この発行日と製品の枚数を「${kn}」に記録する</button></div>
       <details class="card noprint" id="ndold"${ND.old?" open":""}><summary><strong>作った納品書（${past.length}件）</strong><span class="note">　1か月たつと自動で消えます</span></summary>
         ${past.map(r=>`<div class="row" style="align-items:center"><span class="grow"><b>${mdS(r.date)}　${esc(r.to)}</b><br><span class="note">${esc([...(r.items||[]).map(i=>i.name+(i.q?" "+i.q+"枚":"")),...(r.extra||[]).map(e=>e.name+" "+e.q)].join("、"))}</span></span><button type="button" class="mini" data-ndopen="${esc(r.id)}">開く</button><button type="button" class="mini" data-nddel="${esc(r.id)}">削除</button></div>`).join("")||'<span class="note">印刷した納品書がここに残ります。</span>'}</details>
       <div class="faxsheet" id="ndsh">${ndSheet()}</div>`,
@@ -1530,7 +1531,7 @@ const VIEWS={
     const items=njList().filter(x=>both?NJ_BASE.includes(x.place):x.place===pl).sort((a,b)=>both?NJ_BASE.indexOf(a.place)-NJ_BASE.indexOf(b.place):0);
     if(!NJ.pick||NJ.pick.pl!==pl)NJ.pick={pl,ids:items.filter(x=>x.st!==NJ_ST[2]).map(x=>x.id)};
     const sel=items.filter(x=>NJ.pick.ids.includes(x.id)),nt=njNote(pl)||{text:""};
-    const today=new Date(),rows=Math.max(8,sel.length);
+    const td=ymd(new Date()),rows=Math.max(8,sel.length);if(!NJ.fxd||NJ.fxd.day!==td)NJ.fxd={day:td,d:td}; // 発行日：はじめは今日
     // 藤本さんの「刑務所・拘置所予定表.xlsx」と同じ形：日付のない「随時…」だけの行は納期〜備考をつないで赤で中央に、行の備考も赤、押した納期は黄色（nj 行の hl）
     const due=(x,k)=>`<td class="fxd${(x.hl||[]).includes(k)?" hl":""}" data-hl="${esc(x.id)}|${k}">${esc(x[k])}</td>`;
     const tail=x=>x.due1&&!/[0-9０-９]/.test(x.due1)&&!x.due2&&!x.due3&&!x.note?`<td colspan="4" class="fxr">${esc(x.due1)}</td>`:`${["due1","due2","due3"].map(k=>due(x,k)).join("")}<td class="fxr">${esc(x.note)}</td>`;
@@ -1539,20 +1540,22 @@ const VIEWS={
       <div class="seg noprint" id="fxpl">${["まとめて",...NJ_BASE].map(k=>`<button type="button" class="kei" aria-pressed="${pl===k}" data-k="${k}">${k==="まとめて"?`${KEI}セット（${NJ_BASE.reduce((n,p)=>n+act(p),0)}件）`:`${k}（${act(k)}件）`}</button>`).join("")}</div>
       <div class="card noprint"><strong>${both?KEI+"をセットで1枚に載せます":esc(pl)+"あての用紙です"}</strong>${both?'<span class="note">どちらの先方にも、全部の依頼先の予定が見えます。1か所分だけ送るときは、上のボタンで選んでください。</span>':""}
         ${items.length?items.map(x=>`<label class="chk2"><input type="checkbox" data-fxi="${x.id}" ${NJ.pick.ids.includes(x.id)?"checked":""}><span>${both?`［${esc(NJ_SHORT[x.place]||x.place)}］`:""}${esc(x.item)} ${esc(x.qty)}（${esc(x.st)}）</span></label>`).join(""):`<span class="note">${both?"":esc(pl)+"の"}内職はまだありません。</span>`}
+        <label>発行日（押すと変えられます）${pkIn('id="fx-date"',NJ.fxd.d,"date","予定表の発行日")}</label>
         <label>下の備考欄<textarea id="fxnote" rows="3" placeholder="例：年末は12/26までに出荷をお願いします">${esc(nt.text||"")}</textarea></label>
         <button class="btn primary xl" id="fxprint">🖨 ${both?"":esc(pl)+"の用紙を"}印刷する（FAXで送る）</button>
         <span class="note">下の用紙の納期を押すと黄色になります（もう一度押すと戻ります）。白黒のFAXでも分かるよう、黄色の欄は太字と下線になります。</span>
         <span class="note">パソコンから印刷するのがおすすめです。用紙はA4横です。</span><span class="note"><b>リコーのPC-FAXで送るとき：</b>印刷画面の左下「システムダイアログを使用して印刷」を押す（または印刷画面を開く前に Ctrl＋Shift＋P）→ プリンターに「RICOH … FAX」を選んで「印刷」→ 出てくるリコーの画面で宛先のFAX番号を入れて送信。</span></div>
-      <div class="faxsheet"><div class="fxhead"><span>${both?NJ_BASE.map(esc).join("・"):esc(pl)}　御中</span><span>${today.getFullYear()}年${today.getMonth()+1}月${today.getDate()}日</span><span>株式会社東洋ビジネス</span></div>
+      <div class="faxsheet"><div class="fxhead"><span>${both?NJ_BASE.map(esc).join("・"):esc(pl)}　御中</span><span>発行日　${dayJ(NJ.fxd.d)}</span><span>株式会社東洋ビジネス</span></div>
         <table class="fxt"><colgroup>${both?'<col style="width:7%">':""}<col style="width:${both?14:17}%"><col style="width:7%"><col style="width:9%"><col style="width:${both?17:20}%"><col style="width:11%"><col style="width:11%"><col style="width:11%"><col></colgroup><thead><tr><th colspan="${both?8:7}" class="fxtitle">加工予定表</th><th class="fxw">備考</th></tr>
           <tr>${both?"<th>依頼先</th>":""}<th>品名</th><th>数量</th><th>持ち込み日</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th class="fxw">&nbsp;</th></tr></thead>
           <tbody>${Array.from({length:rows},(_,k)=>tr(sel[k])).join("")}</tbody>
-          <tfoot><tr><td colspan="${both?9:8}" class="fxnote"><b>備考</b>　${esc(nt.text||"")}</td></tr></tfoot></table></div>`,
+          <tfoot><tr><td colspan="${both?9:8}" class="fxnote"><b>備考</b>　<span id="fxnt">${esc(nt.text||"")}</span></td></tr></tfoot></table></div>`,
       after(){
+        $("#fx-date").addEventListener("input",e=>{NJ.fxd.d=e.target.value||td;setTimeout(render,0)});
         $("#fxpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;stack[stack.length-1].arg=b.dataset.k;render()};
         $(".faxsheet").onclick=e=>{const c=e.target.closest("[data-hl]");if(!c||!c.textContent)return;const [i,k]=c.dataset.hl.split("|"),x=MISC.find(y=>y.id===i);if(!x)return;const h=x.hl||[];x.hl=h.includes(k)?h.filter(z=>z!==k):[...h,k];x.upd=Date.now();x.updBy=Cloud.user||"";save();render()};
         document.querySelectorAll("[data-fxi]").forEach(c=>c.onchange=()=>{NJ.pick.ids=c.checked?[...NJ.pick.ids,c.dataset.fxi]:NJ.pick.ids.filter(i=>i!==c.dataset.fxi);render()});
-        $("#fxnote").onchange=e=>{let r=njNote(pl);if(!r){r={id:"njn:"+pl,name:"FAX用紙の備考："+pl};MISC.push(r)}r.text=e.target.value.trim();save();render()};
+        $("#fxnote").onchange=e=>{let r=njNote(pl);if(!r){r={id:"njn:"+pl,name:"FAX用紙の備考："+pl};MISC.push(r)}r.text=e.target.value.trim();save();$("#fxnt").textContent=r.text}; // 描き直すと、続けて押したボタンが効かなくなる
         $("#fxprint").onclick=()=>{const r=njNote(pl),v=$("#fxnote").value.trim();if((r&&r.text||"")!==v){$("#fxnote").onchange({target:$("#fxnote")})}setTimeout(()=>window.print(),50)};
       }};
   },
