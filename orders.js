@@ -289,7 +289,7 @@ function njSync(x,oldOrd){
   if(x.gone){strip(o);return}
   o.materials=o.materials||[];let m=o.materials.find(m=>m.item==="内職加工"||m.item==="内職作業");
   if(!m){m={item:"内職加工",status:"未着手",batches:[]};o.materials.push(m)}m.item="内職加工";
-  const pl=NJ_SHORT[x.place]||x.place,sup=String(m.supplier||"").split("・").map(s=>s.trim()).filter(Boolean);if(pl&&!sup.includes(pl)){sup.push(pl);m.supplier=sup.join("・")}
+  const pl=NJ_SHORT[x.place]||x.place,sup=String(m.supplier||"").split("・").map(s=>s.trim()).filter(Boolean);if(pl&&!sup.includes(pl)&&!sup.includes(NJ_ALIAS[x.place])&&!sup.includes(x.place)){sup.push(pl);m.supplier=sup.join("・")}
   if(!m.spec&&x.work)m.spec=x.work;
   const old=(m.batches||[]).find(b=>b.nj===x.id);m.batches=(m.batches||[]).filter(b=>b.nj!==x.id);
   if(x.st===NJ_ST[2])m.batches.push({nj:x.id,date:old&&old.date||TODAY(),qty:x.qty?String(numOf(x.qty)||x.qty):"",done:true});
