@@ -294,8 +294,14 @@ function njSync(x,oldOrd){
   const pl=NJ_SHORT[x.place]||x.place,sup=String(m.supplier||"").split("・").map(s=>s.trim()).filter(Boolean);if(pl&&!sup.includes(pl)&&!sup.includes(NJ_ALIAS[x.place])&&!sup.includes(x.place)){sup.push(pl);m.supplier=sup.join("・")}
   if(!m.spec&&x.work)m.spec=x.work;
   const old=(m.batches||[]).find(b=>b.nj===x.id);m.batches=(m.batches||[]).filter(b=>b.nj!==x.id);
-  if(x.st===NJ_ST[2])m.batches.push({nj:x.id,date:old&&old.date||TODAY(),qty:x.qty?String(numOf(x.qty)||x.qty):"",done:true});
+  // 内職進捗に記録した「引き取り・納品」（戻り）を、そのまま「戻り・完了の記録」に入れる（二度入力しないため。藤本さん 12/26）。
+  // 同じ日付・枚数を案件のほうに手で入れてあれば、それと置きかえる（二重に数えない）
+  const inn=njMv(x,"in");
+  inn.forEach(v=>{const i=m.batches.findIndex(b=>!b.nj&&b.done&&b.date===v.d&&numOf(b.qty)===numOf(v.q));if(i>=0)m.batches.splice(i,1);m.batches.push({nj:x.id,date:v.d,qty:String(v.q),done:true})});
+  if(x.st===NJ_ST[2]&&!inn.length)m.batches.push({nj:x.id,date:old&&old.date||TODAY(),qty:x.qty?String(numOf(x.qty)||x.qty):"",done:true});
   if(m.status==="未着手"||!m.status)m.status="作業中";fixSt(m,o);
+  // 少し足りずに終わったとき（不良など）：この案件の内職がすべて「完了」で、依頼した枚数が足りていれば工程も完了
+  const l=njLinked(o);if(l.length&&l.every(y=>y.st===NJ_ST[2])&&l.reduce((n,y)=>n+numOf(y.qty),0)>=target(m,o))m.status="完了";
   o.updated=Date.now();o.updatedBy=who()}
 function vOrder(arg){
   const src=arg==="imp"?IMP:arg==="new"?null:all().find(x=>x.id===arg);
