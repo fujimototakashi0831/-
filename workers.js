@@ -90,7 +90,7 @@ function vHw(){const l=people(),js=jobs(),op=js.filter(b=>b.st!=="締切"),fin=j
   after(){
     q("#hwf").onsubmit=async e=>{e.preventDefault();const nm=q("#hwN").value.trim(),em=q("#hwE").value.trim().toLowerCase(),b=e.target.querySelector('[type="submit"]');
       if(!nm){toast("お名前を入れてください");return}if(!/^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/.test(em)){toast("Gmailのアドレスを確かめてください");return}
-      if(NJ_PLACES.includes(nm)||nm===GROUP||nm==="すべて"){toast("同じ名前の依頼先があります。名前を少し変えてください");return}
+      if(NJ_PLACES.includes(nm)&&!njSlotOf(nm)||nm===GROUP||nm==="すべて"){toast("同じ名前の依頼先があります。名前を少し変えてください");return}
       if(people().some(x=>x.email===em)){toast("このGmailは登録済みです");return}
       b.disabled=true;b.textContent="作っています…";
       try{const r=await Cloud.createExt(nm,`東洋ビジネス 内職のご連絡（${nm}）`);MISC.push({id:"ext:h"+uid(),kind:"home",name:"一般内職："+nm,place:nm,email:em,sid:r.sid,url:r.url,at:Date.now(),by:Cloud.user||""});pkSync();njPlacesNow();save();render();toast(`${nm}さんを追加しました。次は「登録・招待」の①〜③です`)}

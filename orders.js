@@ -963,5 +963,5 @@ const css=document.createElement("style");css.textContent=`
 @media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink,slipSend};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink,slipSend,numOf};
 })();
