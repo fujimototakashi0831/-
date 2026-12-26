@@ -488,21 +488,24 @@ function fitSlip(d){const t=d.querySelector(".o-sw .o-stw"),zb=d.querySelector("
 
 /* ---------- 内職先に送る作業伝票：見せない欄を空白にして、印刷・FAX・PDF にする ----------
    空白にする欄は藤本さんのサンプル（作業伝票 naishoku.xlsx の赤いセル）と同じ：伝票発行日・得意先名・担当者・自社担当者・受注条件・サンプル枚数・
-   送り先〜荷主・単価・単価備考・備考/連絡事項・下の総合連絡事項（左側）。欄は見出しの文字で探し、見つからない見出しは miss で知らせる。
+   送り先〜荷主・単価・単価備考・前回作成日・印刷前段階の内容（データ種類〜備考/連絡事項）・製袋必要枚数とその下・総合連絡事項（上の右側と下の左側）。欄は見出しの文字で探し、見つからない見出しは miss で知らせる。
    印刷・PDF・画面の表には、消したあとの写し（redact の g）だけを渡す */
-const HIDE_BELOW=["伝票発行日","得意先名","担当者","自社担当者","受注条件","サンプル枚数","単価","単価備考"];
+const HIDE_BELOW=["伝票発行日","得意先名","担当者","自社担当者","受注条件","サンプル枚数","単価","単価備考","前回作成日"];
 function redact(g,extra){
   const pos=k=>k.split(",").map(Number),keys=Object.keys(g.c).sort((a,b)=>{const x=pos(a),y=pos(b);return x[0]-y[0]||x[1]-y[1]});
   const box=(r,c)=>g.m.find(m=>r>=m[0]&&r<=m[2]&&c>=m[1]&&c<=m[3])||[r,c,r,c]; // セル（結合していればその範囲）[上,左,下,右]
   const at=f=>{const k=keys.find(k=>f(nrm(g.c[k][0])));return k?box(...pos(k)):null};
-  const miss=[],zones=[],names=[];const txt=b=>String((g.c[b[0]+","+b[1]]||[""])[0]);
-  for(const l of HIDE_BELOW){const b=at(t=>t===l);if(!b){miss.push(l);continue}const v=box(b[2]+1,b[1]);zones.push(v);if(l==="得意先名")names.push(txt(v))}
+  const miss=[],zones=[];
+  for(const l of HIDE_BELOW){const b=at(t=>t===l);if(!b){miss.push(l);continue}zones.push(box(b[2]+1,b[1]))}
   const s=at(t=>t.startsWith("送り先")),n=at(t=>t.startsWith("荷主"));
-  if(s)names.push(after(txt(s),"送り先"));if(n)names.push(after(txt(n),"荷主"));
   if(s&&n)zones.push([Math.min(s[0],n[0]),Math.min(s[1],n[1]),Math.max(s[2],n[2]),g.nc]);else miss.push("送り先・荷主");
   const all2=keys.filter(k=>nrm(g.c[k][0])==="総合連絡事項"),low=all2.length>1?box(...pos(all2[all2.length-1])):null;
-  const bk=at(t=>t==="備考・連絡事項");
-  if(bk){const v=box(bk[2]+1,bk[1]),fr=at(t=>t==="製袋必要枚数");zones.push([bk[2]+1,bk[1],low?low[0]-1:v[2],Math.max(v[3],fr?fr[1]-1:0)])}else miss.push("備考・連絡事項");
+  const bk=at(t=>t==="備考・連絡事項"),fr=at(t=>t==="製袋必要枚数"),dk=at(t=>t==="データ種類"),up=low?box(...pos(all2[0])):null,gap=low&&!keys.some(k=>pos(k)[0]===low[0]-1&&nrm(g.c[k][0])),end=low?low[0]-(gap?2:1):g.nr; // 上下の枠のあいだの空の行は除く
+  // 左の列（印刷前段階）：見出しは残し、データ種類〜備考・連絡事項の内容と、その下の枠を消す
+  if(bk&&fr)zones.push([bk[2]+1,bk[1],end,fr[1]-1]);else miss.push("備考・連絡事項");
+  if(dk&&bk&&fr)zones.push([dk[0],dk[3]+1,bk[2],fr[1]-1]);else miss.push("印刷前段階の内容");
+  // 製袋必要枚数（見出しも）とその下の枠、右の総合連絡事項の下の枠
+  if(fr&&up&&up[1]>fr[1])zones.push([fr[0],fr[1],end,up[1]-1],[up[2]+1,up[1],end,g.nc]);else miss.push("製袋必要枚数・総合連絡事項（上）");
   // 下の総合連絡事項：「西さん →」の欄より左。欄が見つからなければ下は全部消す
   if(low){const w=at(t=>t.startsWith("西さん"));zones.push([low[2]+1,1,g.nr,w&&w[0]>low[0]?w[1]-1:g.nc])}else miss.push("総合連絡事項（下）");
   const hit=(b,z)=>b[0]<=z[2]&&b[2]>=z[0]&&b[1]<=z[3]&&b[3]>=z[1];
@@ -512,11 +515,7 @@ function redact(g,extra){
   const X=i=>g.w.slice(0,i).reduce((a,b)=>a+b,0),Y=i=>g.h.slice(0,i).reduce((a,b)=>a+b,0);
   const over=(p,z)=>Math.max(0,Math.min(p.x+p.w,X(z[3]))-Math.max(p.x,X(z[1]-1)))*Math.max(0,Math.min(p.y+p.h,Y(z[2]))-Math.max(p.y,Y(z[0]-1)));
   const img=(g.img||[]).filter(p=>zones.reduce((a,z)=>a+over(p,z),0)<=p.w*p.h*.2);
-  // 残した欄に得意先・荷主・送り先の名前、メール、金額らしい文字があれば知らせる
-  const core=t=>nrm(String(t).split("\n")[0].normalize("NFKC")).replace(/株式会社|有限会社|\(株\)|\(有\)|様$/g,"");
-  const ng=names.map(core).filter(t=>t.length>=2&&t!=="後報");
-  const warn=keys.filter(k=>{const t=nrm(String(c[k][0]).normalize("NFKC"));return t&&(ng.some(w=>t.includes(w))||/[\w.-]+@[\w-]+\.\w/.test(t)||/[@¥]\d|\d円/.test(t))});
-  return {g:Object.assign({},g,{c,img}),hid,miss,warn,cut:(g.img||[]).length-img.length}}
+  return {g:Object.assign({},g,{c,img}),hid,miss,cut:(g.img||[]).length-img.length}}
 // 表をそのまま1枚のPDFにする（表を画面の外に描いて文字と線を写し取り、画像1枚のPDFにする。元の文字は入らない）
 async function slipPdf(g,title){
   const w=slipFrame(g,title,"left:-3000px;top:0;width:1400px;height:2000px");const d=w.document;d.close();
@@ -551,9 +550,8 @@ function slipSend(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g){to
       <div class="o-sw"><div class="o-sendtop"><div class="btns"><button type="button" class="btn primary" data-xprint ${lock?"disabled":""}>🖨 印刷・FAX</button><button type="button" class="btn" data-xpdf ${lock?"disabled":""}>📄 PDFを保存（メールに添付）</button>${share?`<button type="button" class="btn kraft" data-xshare ${lock?"disabled":""}>📤 メール・LINEで送る</button>`:""}</div>
       <span class="note"><b class="o-hk"></b> の欄は空白で出ます。ほかにも消したい欄は、押すと空白になります（もう一度押すと戻ります）。</span>
       ${R.miss.length?`<div class="o-sendng">⚠ いつもの伝票と形が違うため、自動で消せない欄があります：${E(R.miss.join("、"))}<label class="chk2"><input type="checkbox" data-xok ${ok?"checked":""}><span>下の伝票を見て、見せてはいけない内容がないことを確認しました</span></label></div>`:""}
-      ${R.warn.length?`<div class="o-sendng">⚠ 会社名・メール・金額らしい文字が残っています（オレンジの欄）。見せたくなければ押して空白にしてください。</div>`:""}
       ${R.cut?`<span class="note">見せない欄にある写真（${R.cut}枚）は出しません。</span>`:""}<div class="o-say" role="status" hidden></div></div>${slipTable(R.g)}</div>`;
-    const hid=new Set(R.hid),wn=new Set(R.warn);d.querySelectorAll("td[data-rc]").forEach(t=>{const k=t.dataset.rc;if(hid.has(k))t.classList.add("o-hk");else if(wn.has(k))t.classList.add("o-wk")});
+    const hid=new Set(R.hid);d.querySelectorAll("td[data-rc]").forEach(t=>{const k=t.dataset.rc;if(hid.has(k))t.classList.add("o-hk")});
     d._big=big;if(d.open){fitSlip(d);slipPlace(d);d.querySelector(".o-sw").scrollTop=top}ready=slipImgs(d)||Promise.resolve()};
   const say=t=>{const x=d.querySelector(".o-say");if(x){x.textContent=t;x.hidden=false}}; // 下のお知らせ（toast）はこの画面の裏に隠れるので、画面の中に出す
   // 写真を読み込んでから、読めた写真だけを入れて出す
@@ -892,7 +890,7 @@ const css=document.createElement("style");css.textContent=`
 .o-stw{position:relative;margin:0 auto}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain;pointer-events:none}.o-simph{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#555;background:#f3f3f3;border:1px dashed #aaa;padding:4px;box-sizing:border-box;overflow:hidden}
 @media (max-width:700px){.o-stw{width:100%!important}.o-st2{font-size:2.1vw}}
 .o-sendtop{display:grid;gap:8px;margin-bottom:10px}.o-say{font-weight:700;color:var(--navy)}.o-sendng{border:1px solid #d97706;background:#fff4e0;color:#7a3d00;border-radius:8px;padding:8px 10px;font-size:14px}
-.o-hk{background:repeating-linear-gradient(45deg,#e3e3e8 0 4px,#f6f6f9 4px 8px)}b.o-hk{display:inline-block;width:26px;height:14px;border:1px solid #999;vertical-align:-2px}td.o-wk{background:#ffd9a0}#oSend td[data-rc]{cursor:pointer}
+.o-hk{background:repeating-linear-gradient(45deg,#e3e3e8 0 4px,#f6f6f9 4px 8px)}b.o-hk{display:inline-block;width:26px;height:14px;border:1px solid #999;vertical-align:-2px}#oSend td[data-rc]{cursor:pointer}
 .o-sh b{font-size:15px}.o-sh span{white-space:nowrap}.o-st2{margin:0 auto}
 .o-split,.o-main{display:flex;flex-direction:column;gap:14px}.o-side{display:none}
 @media (min-width:1000px){.app.slipside{max-width:1600px}.app.slipside .o-split{display:grid;grid-template-columns:480px minmax(0,1fr);gap:20px;align-items:start}

@@ -783,7 +783,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v101";
+const APP_VER="v102";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1221,21 +1221,11 @@ const VIEWS={
         return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}${njSlipBtn(x,"mini")}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
       <span class="note">行を押すと直せます。「→」ボタンで状態を次に進めます。${EXTV()?"":"📋 は案件・進捗とつながっている内職です。"}スマホでは表を横に動かせます。</span>`:open.map(card).join("")}
       ${fin.length?`<details class="card"><summary><strong>完了（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
-      ${EXTV()?"":`<details class="card"><summary><strong>🔒 外部の施設（B型など）に内職だけ見せる</strong></summary>
-        <span class="note">施設ごとに「内職だけのスプレッドシート」を作ります。施設の方はそのシートだけが共有されるので、取引先・案件・連絡などは見えません。その施設あての内職だけが施設の方に見え、施設側でも状態を進められます。</span>
-        ${extRows().filter(x=>x.kind!=="home").map(x=>`<div class="card"><strong>${esc(x.place)}</strong>
-          <div class="btns"><button class="btn" data-copy="${esc(extLink(x))}" data-label="施設用のリンクを">🔗 施設用のリンクをコピー</button>${x.url?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">📄 シートを開く（共有する）</a>`:""}</div></div>`).join("")}
-        <span class="note"><b>施設の方を追加する手順</b><br>① 下で施設を追加（初回だけ）<br>② 「シートを開く」→右上の「共有」→施設の方のGmailを「編集者」で追加<br>③ Google Cloud の「テストユーザー」にも同じGmailを追加<br>④ 「施設用のリンク」を施設の方に送り、そのリンクから開いてホーム画面に追加してもらう<br>やめるときは ② と ③ から外せば見えなくなります。</span>
-        <div class="row"><input id="extnm" class="grow" placeholder="施設の名前（依頼先として表示）"><button class="btn primary" id="extadd" type="button">施設を追加</button></div></details>
-      <details class="card"><summary class="note">Excelの内容を取り込む（最初だけ）</summary>
+      ${EXTV()?"":`<details class="card"><summary class="note">Excelの内容を取り込む（最初だけ）</summary>
         <span class="note">Claudeが作った取り込みファイル（.json）を選びます。同じものは二重に入りません。</span>
         <input type="file" id="njimp" accept=".json,application/json"></details>`}`,
       after(){
         $("#njmode").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.mode=b.dataset.k;render()};
-        if($("#extadd"))$("#extadd").onclick=async e=>{const b=e.currentTarget,nm=$("#extnm").value.trim();if(!nm){toast("施設の名前を入れてください");return}
-          if(NJ_PLACES.includes(nm)){toast("同じ名前の依頼先があります");return}b.disabled=true;b.textContent="作っています…";
-          try{const r=await Cloud.createExt(nm);MISC.push({id:"ext:"+nm,name:"外部の施設："+nm,place:nm,sid:r.sid,url:r.url,at:Date.now(),by:Cloud.user||""});njPlacesNow();save();render();toast(`「${nm}」の内職シートを作りました。次はシートを共有してください`)}
-          catch(err){console.error(err);b.disabled=false;b.textContent="施設を追加";toast("作れませんでした："+String(err.message||err).slice(0,80))}};
         if($("#njpl"))$("#njpl").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;NJ.place=b.dataset.k;render()};
         if($("#njimp"))$("#njimp").onchange=async e=>{const f=e.target.files[0];if(!f)return;
           try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr)||!arr.every(x=>x&&x.item&&x.place))throw new Error("形式が違います");let n=0;
