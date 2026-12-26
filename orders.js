@@ -419,7 +419,7 @@ function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr
   for(let r=1;r<=g.nr;r++){html+=`<tr style="height:${g.h[r-1]}px">`;for(let c=1;c<=g.nc;c++){const k=r+","+c;if(skip.has(k))continue;const x=g.c[k]||[""];const sp=span[k];
     // 結合セルの罫線は、右端・下端のセルの罫線も合わせる
     let b=x[1]||0;if(sp){for(let rr=r;rr<r+sp[0];rr++){const e=g.c[rr+","+(c+sp[1]-1)];if(e&&e[1])b|=e[1]&0x22}for(let cc=c;cc<c+sp[1];cc++){const e=g.c[(r+sp[0]-1)+","+cc];if(e&&e[1])b|=e[1]&0x88}}
-    html+=`<td${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:""} style="${bd(b)}${x[2]==="c"?"text-align:center;":x[2]==="r"?"text-align:right;":""}${x[3]?"font-weight:700;":""}${x[4]?`font-size:${(x[4]/11).toFixed(2)}em;`:""}">${E(x[0]).replace(/\n/g,"<br>")}</td>`}html+="</tr>"}
+    html+=`<td data-rc="${k}"${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:""} style="${bd(b)}${x[2]==="c"?"text-align:center;":x[2]==="r"?"text-align:right;":""}${x[3]?"font-weight:700;":""}${x[4]?`font-size:${(x[4]/11).toFixed(2)}em;`:""}">${E(x[0]).replace(/\n/g,"<br>")}</td>`}html+="</tr>"}
   const pct=(a,b)=>(a/b*100).toFixed(2)+"%";
   html+="</table>"+(g.img||[]).map(i=>{const st=`left:${pct(i.x,tw)};top:${pct(i.y,th)};width:${pct(i.w,tw)};height:${pct(i.h,th)}`;
     const yy=`data-y="${i.y}" data-h="${i.h}"`;
@@ -466,9 +466,10 @@ async function slipImgs(root){if(!root)return;const els=[...root.querySelectorAl
       catch(e){console.error(e);put(id,"📷 写真を読み込めませんでした（電波のよい所で開き直してください）");delete el.dataset.busy;continue}}
     put(id)}}
 // 印刷・PDF：伝票の表だけを入れた見えない枠（iframe）を印刷する（A4縦。PDFは印刷画面の「PDFに保存」で）
-function printSlip(g){let f=document.getElementById("oSlipPrint");if(f)f.remove();f=document.createElement("iframe");f.id="oSlipPrint";f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";document.body.appendChild(f);
-  const w=f.contentWindow;w.document.open();w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>作業伝票 ${E(g.name)}</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;color:#111;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}
-  .o-st2{border-collapse:collapse;table-layout:fixed;font-size:12px}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.2}.o-st1{border-collapse:collapse;font-size:10px}.o-st1 td{border:1px solid #999;padding:2px 4px}.o-stw{position:relative}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain}</style></head><body>${slipTable(g)}</body></html>`);
+function slipFrame(g,title,css){let f=document.getElementById("oSlipPrint");if(f)f.remove();f=document.createElement("iframe");f.id="oSlipPrint";f.style.cssText="position:fixed;border:0;"+css;document.body.appendChild(f);
+  const w=f.contentWindow;w.document.open();w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${E(title)}</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;color:#111;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}
+  .o-st2{border-collapse:collapse;table-layout:fixed;font-size:12px}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.2}.o-st1{border-collapse:collapse;font-size:10px}.o-st1 td{border:1px solid #999;padding:2px 4px}.o-stw{position:relative}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain}</style></head><body>${slipTable(g)}</body></html>`);return w}
+function printSlip(g,title){const w=slipFrame(g,title||"作業伝票 "+g.name,"right:0;bottom:0;width:0;height:0");
   // 1枚に収まるように縮める（A4縦の印刷できる幅 約730px・高さ 約1050px）
   slipPlace(w.document.body);const t=w.document.querySelector(".o-stw")||w.document.querySelector("table");if(t){const z=Math.min(1,730/t.offsetWidth,1050/t.offsetHeight);t.style.zoom=z}w.document.close();
   setTimeout(()=>{w.focus();w.print()},300)}
@@ -484,6 +485,91 @@ function showSlip(g){if(!g)return;let d=document.getElementById("oSlip");if(!d){
 function fitSlip(d){const t=d.querySelector(".o-sw .o-stw"),zb=d.querySelector("[data-szoom]");const small=matchMedia("(max-width:700px)").matches;
   if(zb){zb.style.display=t&&small?"":"none";zb.textContent=d._big?"全体":"拡大"}if(!t)return;
   if(!t.dataset.w)t.dataset.w=t.style.width;const tb=t.querySelector("table");if(d._big&&small){t.style.setProperty("width",t.dataset.w,"important");tb.style.setProperty("font-size","12px","important")}else{tb.style.removeProperty("font-size");t.style.width=t.dataset.w}}
+
+/* ---------- 内職先に送る作業伝票：見せない欄を空白にして、印刷・FAX・PDF にする ----------
+   空白にする欄は藤本さんのサンプル（作業伝票 naishoku.xlsx の赤いセル）と同じ：伝票発行日・得意先名・担当者・自社担当者・受注条件・サンプル枚数・
+   送り先〜荷主・単価・単価備考・備考/連絡事項・下の総合連絡事項（左側）。欄は見出しの文字で探し、見つからない見出しは miss で知らせる。
+   印刷・PDF・画面の表には、消したあとの写し（redact の g）だけを渡す */
+const HIDE_BELOW=["伝票発行日","得意先名","担当者","自社担当者","受注条件","サンプル枚数","単価","単価備考"];
+function redact(g,extra){
+  const pos=k=>k.split(",").map(Number),keys=Object.keys(g.c).sort((a,b)=>{const x=pos(a),y=pos(b);return x[0]-y[0]||x[1]-y[1]});
+  const box=(r,c)=>g.m.find(m=>r>=m[0]&&r<=m[2]&&c>=m[1]&&c<=m[3])||[r,c,r,c]; // セル（結合していればその範囲）[上,左,下,右]
+  const at=f=>{const k=keys.find(k=>f(nrm(g.c[k][0])));return k?box(...pos(k)):null};
+  const miss=[],zones=[],names=[];const txt=b=>String((g.c[b[0]+","+b[1]]||[""])[0]);
+  for(const l of HIDE_BELOW){const b=at(t=>t===l);if(!b){miss.push(l);continue}const v=box(b[2]+1,b[1]);zones.push(v);if(l==="得意先名")names.push(txt(v))}
+  const s=at(t=>t.startsWith("送り先")),n=at(t=>t.startsWith("荷主"));
+  if(s)names.push(after(txt(s),"送り先"));if(n)names.push(after(txt(n),"荷主"));
+  if(s&&n)zones.push([Math.min(s[0],n[0]),Math.min(s[1],n[1]),Math.max(s[2],n[2]),g.nc]);else miss.push("送り先・荷主");
+  const all2=keys.filter(k=>nrm(g.c[k][0])==="総合連絡事項"),low=all2.length>1?box(...pos(all2[all2.length-1])):null;
+  const bk=at(t=>t==="備考・連絡事項");
+  if(bk){const v=box(bk[2]+1,bk[1]),fr=at(t=>t==="製袋必要枚数");zones.push([bk[2]+1,bk[1],low?low[0]-1:v[2],Math.max(v[3],fr?fr[1]-1:0)])}else miss.push("備考・連絡事項");
+  // 下の総合連絡事項：「西さん →」の欄より左。欄が見つからなければ下は全部消す
+  if(low){const w=at(t=>t.startsWith("西さん"));zones.push([low[2]+1,1,g.nr,w&&w[0]>low[0]?w[1]-1:g.nc])}else miss.push("総合連絡事項（下）");
+  const hit=(b,z)=>b[0]<=z[2]&&b[2]>=z[0]&&b[1]<=z[3]&&b[3]>=z[1];
+  const c={},hid=[];for(let r=1;r<=g.nr;r++)for(let i=1;i<=g.nc;i++){const k=r+","+i,x=g.c[k],b=box(r,i);
+    const h=zones.some(z=>hit(b,z))||(extra&&extra.has(b[0]+","+b[1]));if(h)hid.push(k);if(x)c[k]=h?["",...x.slice(1)]:x}
+  // 写真：見せない欄に少しでも大きくかかっていたら出さない（はみ出しが2割まではそのまま）
+  const X=i=>g.w.slice(0,i).reduce((a,b)=>a+b,0),Y=i=>g.h.slice(0,i).reduce((a,b)=>a+b,0);
+  const over=(p,z)=>Math.max(0,Math.min(p.x+p.w,X(z[3]))-Math.max(p.x,X(z[1]-1)))*Math.max(0,Math.min(p.y+p.h,Y(z[2]))-Math.max(p.y,Y(z[0]-1)));
+  const img=(g.img||[]).filter(p=>zones.reduce((a,z)=>a+over(p,z),0)<=p.w*p.h*.2);
+  // 残した欄に得意先・荷主・送り先の名前、メール、金額らしい文字があれば知らせる
+  const core=t=>nrm(String(t).split("\n")[0].normalize("NFKC")).replace(/株式会社|有限会社|\(株\)|\(有\)|様$/g,"");
+  const ng=names.map(core).filter(t=>t.length>=2&&t!=="後報");
+  const warn=keys.filter(k=>{const t=nrm(String(c[k][0]).normalize("NFKC"));return t&&(ng.some(w=>t.includes(w))||/[\w.-]+@[\w-]+\.\w/.test(t)||/[@¥]\d|\d円/.test(t))});
+  return {g:Object.assign({},g,{c,img}),hid,miss,warn,cut:(g.img||[]).length-img.length}}
+// 表をそのまま1枚のPDFにする（表を画面の外に描いて文字と線を写し取り、画像1枚のPDFにする。元の文字は入らない）
+async function slipPdf(g,title){
+  const w=slipFrame(g,title,"left:-3000px;top:0;width:1400px;height:2000px");const d=w.document;d.close();
+  try{slipPlace(d.body);const t=d.querySelector(".o-stw"),im=[...d.querySelectorAll("img")];await Promise.all(im.map(i=>i.decode().catch(()=>{})));
+    const o=t.getBoundingClientRect(),W=o.width,H=Math.max(o.height,t.querySelector("table").offsetHeight)+2,S=Math.min(2.6,4000/H);
+    const cv=document.createElement("canvas");cv.width=Math.round((W+2)*S);cv.height=Math.round(H*S);const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.scale(S,S);x.translate(1-o.left,1-o.top);
+    for(const td of d.querySelectorAll("td")){const b=td.getBoundingClientRect(),cs=w.getComputedStyle(td);x.fillStyle="#222";
+      for(const [sd,X1,Y1,h] of [["Left",b.left,b.top,0],["Right",b.right,b.top,0],["Top",b.left,b.top,1],["Bottom",b.left,b.bottom,1]]){if(cs["border"+sd+"Style"]==="none")continue;const n=parseFloat(cs["border"+sd+"Width"])||0;if(!n)continue;
+        if(h)x.fillRect(X1-n/2,Y1-n/2,b.width+n,n);else x.fillRect(X1-n/2,Y1-n/2,n,b.height+n)}
+      x.save();x.beginPath();x.rect(b.left,b.top,b.width,b.height);x.clip();x.fillStyle="#000";x.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;x.textBaseline="middle";
+      for(const nd of td.childNodes){if(nd.nodeType!==3)continue;const s=nd.data,rg=d.createRange();let line=null;const put=()=>{if(line)x.fillText(line.s,line.x,line.y)};
+        for(let i=0;i<s.length;){const n=s.codePointAt(i)>0xffff?2:1;rg.setStart(nd,i);rg.setEnd(nd,i+n);const r=rg.getClientRects()[0];const ch=s.slice(i,i+n);i+=n;if(!r||!r.width)continue;const y=r.top+r.height/2;
+          if(line&&Math.abs(line.y-y)<2)line.s+=ch;else{put();line={s:ch,x:r.left,y}}}put()}
+      x.restore()}
+    for(const i of im){if(!i.naturalWidth)continue;const b=i.getBoundingClientRect(),k=Math.min(b.width/i.naturalWidth,b.height/i.naturalHeight),iw=i.naturalWidth*k,ih=i.naturalHeight*k;x.drawImage(i,b.left+(b.width-iw)/2,b.top+(b.height-ih)/2,iw,ih)}
+    const jpg=Uint8Array.from(atob(cv.toDataURL("image/jpeg",.9).split(",")[1]),c=>c.charCodeAt(0));
+    const PW=595,PH=842,z=Math.min((PW-46)/cv.width,(PH-46)/cv.height),iw=cv.width*z,ih=cv.height*z;const cs=`q ${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${((PW-iw)/2).toFixed(2)} ${(PH-23-ih).toFixed(2)} cm /I Do Q`;
+    const en=new TextEncoder(),parts=[],off=[];let len=0;const add=v=>{const b=typeof v==="string"?en.encode(v):v;parts.push(b);len+=b.length},obj=(n,...v)=>{off[n]=len;add(n+" 0 obj\n");v.forEach(add);add("\nendobj\n")};
+    add("%PDF-1.4\n");obj(1,"<</Type/Catalog/Pages 2 0 R>>");obj(2,"<</Type/Pages/Kids[3 0 R]/Count 1>>");obj(3,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PW} ${PH}]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>`);
+    obj(4,`<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>stream\n`,jpg,"\nendstream");obj(5,`<</Length ${cs.length}>>stream\n${cs}\nendstream`);
+    const xr=len;add(`xref\n0 6\n0000000000 65535 f \n${off.slice(1).map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`);
+    return new File(parts,title.replace(/[\\/:*?"<>|\r\n]+/g,"_")+".pdf",{type:"application/pdf"})}
+  finally{const f=document.getElementById("oSlipPrint");if(f)f.remove()}}
+const SENDX={}; // 案件ID → 追加で空白にした欄（この端末でアプリを開いている間だけ）
+function slipSend(id){const o=all().find(x=>x.id===id),g=o&&o.slipGrid;if(!g){toast("この案件には作業伝票が保存されていません");return}
+  if(!g.v){toast("古い形の伝票です。案件画面の「伝票Excelを入れ直す」のあとで使えます");return}
+  let d=document.getElementById("oSend");if(d)d.remove();d=document.createElement("dialog");d.id="oSend";d.className="o-slip";document.body.appendChild(d);
+  const extra=SENDX[id]=SENDX[id]||new Set(),title="作業伝票 "+(o.name||"");let R,ok=false,file=null,ready=Promise.resolve();
+  const share=matchMedia("(pointer:coarse)").matches&&navigator.canShare&&navigator.canShare({files:[new File(["x"],"x.pdf",{type:"application/pdf"})]});
+  const draw=()=>{const sw=d.querySelector(".o-sw"),top=sw?sw.scrollTop:0,big=d._big;R=redact(g,extra);file=null;const lock=R.miss.length&&!ok;
+    d.innerHTML=`<div class="o-sh"><b>内職用の作業伝票</b><span><button type="button" class="btn o-szoom" data-szoom>拡大</button> <button type="button" class="btn" data-sclose>閉じる</button></span></div>
+      <div class="o-sw"><div class="o-sendtop"><div class="btns"><button type="button" class="btn primary" data-xprint ${lock?"disabled":""}>🖨 印刷・FAX</button><button type="button" class="btn" data-xpdf ${lock?"disabled":""}>📄 PDFを保存（メールに添付）</button>${share?`<button type="button" class="btn kraft" data-xshare ${lock?"disabled":""}>📤 メール・LINEで送る</button>`:""}</div>
+      <span class="note"><b class="o-hk"></b> の欄は空白で出ます。ほかにも消したい欄は、押すと空白になります（もう一度押すと戻ります）。</span>
+      ${R.miss.length?`<div class="o-sendng">⚠ いつもの伝票と形が違うため、自動で消せない欄があります：${E(R.miss.join("、"))}<label class="chk2"><input type="checkbox" data-xok ${ok?"checked":""}><span>下の伝票を見て、見せてはいけない内容がないことを確認しました</span></label></div>`:""}
+      ${R.warn.length?`<div class="o-sendng">⚠ 会社名・メール・金額らしい文字が残っています（オレンジの欄）。見せたくなければ押して空白にしてください。</div>`:""}
+      ${R.cut?`<span class="note">見せない欄にある写真（${R.cut}枚）は出しません。</span>`:""}<div class="o-say" role="status" hidden></div></div>${slipTable(R.g)}</div>`;
+    const hid=new Set(R.hid),wn=new Set(R.warn);d.querySelectorAll("td[data-rc]").forEach(t=>{const k=t.dataset.rc;if(hid.has(k))t.classList.add("o-hk");else if(wn.has(k))t.classList.add("o-wk")});
+    d._big=big;if(d.open){fitSlip(d);slipPlace(d);d.querySelector(".o-sw").scrollTop=top}ready=slipImgs(d)||Promise.resolve()};
+  const say=t=>{const x=d.querySelector(".o-say");if(x){x.textContent=t;x.hidden=false}}; // 下のお知らせ（toast）はこの画面の裏に隠れるので、画面の中に出す
+  // 写真を読み込んでから、読めた写真だけを入れて出す
+  const out=async()=>{await ready;const img=R.g.img.filter(i=>SLI[i.s]);if(img.length<R.g.img.length)say("読み込めなかった写真は入れずに出します");return Object.assign({},R.g,{img})};
+  const pdf=async()=>file||(file=await slipPdf(await out(),title));
+  const save=f=>{const u=URL.createObjectURL(f),a=document.createElement("a");a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
+  d.onchange=e=>{if(e.target.matches("[data-xok]")){ok=e.target.checked;draw()}};
+  d.onclick=async e=>{const t=e.target;if(t===d||t.closest("[data-sclose]")){d.close();return}
+    if(t.closest("[data-szoom]")){d._big=!d._big;fitSlip(d);slipPlace(d);return}
+    const td=t.closest("td[data-rc]");if(td){const k=td.dataset.rc;if(extra.has(k))extra.delete(k);else if(!td.classList.contains("o-hk")&&td.textContent.trim())extra.add(k);else return;draw();return}
+    const b=t.closest("[data-xprint],[data-xpdf],[data-xshare]");if(!b||b.disabled)return;b.disabled=true;
+    try{if(b.matches("[data-xprint]"))printSlip(await out(),title);
+      else if(b.matches("[data-xpdf]")){save(await pdf());say("PDFを保存しました。メールに添付して送れます")}
+      else{const f=await pdf();try{await navigator.share({files:[f],title})}catch(err){if(err.name==="NotAllowedError")say("準備ができました。もう一度押してください");else if(err.name!=="AbortError")throw err}}}
+    catch(err){console.error(err);say("作れませんでした。もう一度お試しください")}finally{b.disabled=false}};
+  draw();d.showModal();fitSlip(d);slipPlace(d)}
 
 /* ---------- 資材・外注の発注と入荷 ---------- */
 let MF="未発注";
@@ -805,6 +891,8 @@ const css=document.createElement("style");css.textContent=`
 .o-st2{border-collapse:collapse;table-layout:fixed;max-width:none;font-size:12px;font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif}.o-st2 td{padding:1px 3px;vertical-align:middle;overflow:hidden;word-break:break-all;line-height:1.25}
 .o-stw{position:relative;margin:0 auto}.o-stw .o-st2{width:100%}.o-sim{position:absolute;object-fit:contain;pointer-events:none}.o-simph{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#555;background:#f3f3f3;border:1px dashed #aaa;padding:4px;box-sizing:border-box;overflow:hidden}
 @media (max-width:700px){.o-stw{width:100%!important}.o-st2{font-size:2.1vw}}
+.o-sendtop{display:grid;gap:8px;margin-bottom:10px}.o-say{font-weight:700;color:var(--navy)}.o-sendng{border:1px solid #d97706;background:#fff4e0;color:#7a3d00;border-radius:8px;padding:8px 10px;font-size:14px}
+.o-hk{background:repeating-linear-gradient(45deg,#e3e3e8 0 4px,#f6f6f9 4px 8px)}b.o-hk{display:inline-block;width:26px;height:14px;border:1px solid #999;vertical-align:-2px}td.o-wk{background:#ffd9a0}#oSend td[data-rc]{cursor:pointer}
 .o-sh b{font-size:15px}.o-sh span{white-space:nowrap}.o-st2{margin:0 auto}
 .o-split,.o-main{display:flex;flex-direction:column;gap:14px}.o-side{display:none}
 @media (min-width:1000px){.app.slipside{max-width:1600px}.app.slipside .o-split{display:grid;grid-template-columns:480px minmax(0,1fr);gap:20px;align-items:start}
@@ -877,5 +965,5 @@ const css=document.createElement("style");css.textContent=`
 @media print{.g-wrap{max-height:none!important;overflow:visible}}`;
 document.head.appendChild(css);
 
-return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink};
+return {views:{orders:vOrders,order:vOrder,gantt:vGantt},tiles,evOn,calHtml,isOrd,shipNew,shipHtml,slipNew,slipNewHtml,fitSide,isDone,all,njSync,phShrink,slipSend};
 })();
