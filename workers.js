@@ -107,15 +107,15 @@ function vNew(){const l=people(),D="torihiki-hwnew-v1";let s={to:l.map(x=>x.id)}
     <label>作業伝票（案件）から選ぶ（任意）<select data-f="ord"><option value="">選ばない</option>${ords.map(o=>`<option value="${E(o.id)}" ${s.ord===o.id?"selected":""}>${E((o.name||"（物件名なし）")+(o.customer?"（"+o.customer+"）":""))}</option>`).join("")}</select></label>
     <span class="note">選ぶと、空いている品名・数量・加工内容が入ります。得意先の名前は送られません。</span>
     ${f("item","品名","例：手提げ袋 A4")}<span class="note">品名は内職の方に見えます。知られたくない名前は書きかえてください。</span>
-    <div class="row"><div class="grow">${f("qty","数量","例：500枚")}</div><div class="grow">${f("inDate","材料の引取日","","date")}</div></div>
-    ${f("work","作業の内容","例：底貼り・紐通し")}${f("due","納期","例：1/20 まで")}${f("note","ひとこと（任意）","例：半分の数量でも大丈夫です")}
+    <div class="row"><div class="grow">${f("qty","数量","例：500枚")}</div><div class="grow"><label>材料の引取日${pkIn('data-f="inDate"',s.inDate,"date","材料の引取日")}</label></div></div>
+    <div class="wkw">${f("work","作業の内容（ボタンで選べます）","例：底貼り・紐通し")}${wkChips()}</div><label>納期${pkIn('data-f="due"',s.due,"due","納期")}</label>${f("note","ひとこと（任意）","例：半分の数量でも大丈夫です")}
     <span class="note">材料は内職の方が会社へ引取に来て、終わったら納品してくれる流れです。</span>
     <strong>送る相手</strong><div class="pick" id="hwto">${l.map(x=>`<label class="chk2"><input type="checkbox" value="${E(x.id)}" ${s.to.includes(x.id)?"checked":""}><span>${E(x.place)}さん</span></label>`).join("")}</div>
     <button class="btn primary xl" type="submit">「できますか？」と送る</button></form>`,
   after(){const F=q("#hwn"),val=()=>{const v={to:[...F.querySelectorAll("#hwto input:checked")].map(c=>c.value)};F.querySelectorAll("[data-f]").forEach(i=>v[i.dataset.f]=i.value.trim());return v};
     F.oninput=()=>{try{localStorage.setItem(D,JSON.stringify(val()))}catch(e){}};
     F.querySelector('[data-f="ord"]').onchange=e=>{const o=ords.find(o=>o.id===e.target.value);if(o){const m=(o.materials||[]).find(m=>m.item==="内職加工")||{},n=String(m.qty||o.qty||"").replace(/[^\d０-９,]/g,"");
-      for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec]]){const i=F.querySelector(`[data-f="${k}"]`);if(v&&!i.value.trim())i.value=v}}F.oninput()};
+      for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec]]){const i=F.querySelector(`[data-f="${k}"]`);if(v&&!i.value.trim())i.value=v}}wkSync();F.oninput()};wkSync();
     F.onsubmit=async e=>{e.preventDefault();const v=val(),to=v.to.map(person).filter(Boolean);if(!v.item){toast("品名を入れてください");return}if(!to.length){toast("送る相手を選んでください");return}
       const b=F.querySelector('[type="submit"]');b.disabled=true;b.textContent="送っています…";
       const id="bo:"+uid(),{ord,...jd}=v;delete jd.to;pkSync();

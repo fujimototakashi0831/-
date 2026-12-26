@@ -242,6 +242,7 @@ details .njitem{margin-top:8px}
 .pvc{display:none}.pvg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.pvg>div{border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center}.pvg .pk{background:var(--c-gai-bg)}.pvg .dl{background:var(--c-shi-bg)}.pvg>div>b{font-size:24px}.pvg>div>span{font-size:12px}
 .pvg .mv{height:auto;flex-direction:row;border-top:1px solid var(--line)}.pvg .mv.add{font-size:13px;padding:0 2px;font-weight:700;color:var(--ink)}
 @media(max-width:700px){.pvtw{display:none}.pvc{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px}.pvtiles{grid-template-columns:repeat(2,1fr)}}
+.pkw{display:block}.pkb{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px;text-align:left;cursor:pointer;overflow-wrap:anywhere}.pkb.ph{color:var(--muted)}.pks,.wkc{flex-wrap:wrap}.o-pick .pks{align-items:center}.wkw{display:grid;gap:6px}.o-pick .calg button{align-items:center;justify-content:center}
 .njdlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;width:min(92vw,380px)}.njdlg::backdrop{background:rgba(0,0,0,.4)}.njdlg{box-sizing:border-box}.njdf{display:grid;gap:12px}.njdf input,.njdf>.btn{width:100%;box-sizing:border-box}.mvk{font-weight:700;padding:6px 10px;border-radius:8px}.mvk.pk{background:var(--c-gai-bg);color:var(--c-gai)}.mvk.dl{background:var(--c-shi-bg);color:var(--c-shi)}.mverr{color:#c0392b;font-weight:700}.mverr:empty{display:none}
 .faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
 .fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
@@ -369,6 +370,43 @@ function njMove(id,k,mid){const x=MISC.find(y=>y.id===id);if(!x)return;const m=(
     if(!dt||!q){d.querySelector(".mverr").textContent=dt?"数量を入れてください":"日付を入れてください";return}
     done(r=>{const n={i:mid||Date.now().toString(36)+Math.random().toString(36).slice(2,5),k,d:dt,q,by:Cloud.user||""};const at=r.moves.findIndex(y=>y.i===mid);if(at<0)r.moves.push(n);else r.moves[at]=n},`${kn} ${mdS(dt)}・${n3(q)}枚を記録しました`)};
   const b=d.querySelector("#mvX");if(b)b.onclick=()=>{if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消えます";return}done(r=>{r.moves=r.moves.filter(y=>y.i!==mid)},"記録を消しました")}}
+/* ---------- 納期・日付をカレンダーで、加工内容をボタンで選ぶ（入力を減らす。藤本さん 12/26）。内職の依頼（naiedit）と募集（workers.js）で使う ----------
+   値はこれまでと同じ文字（納期＝「12/21　完」「随時出荷」、日付＝2026-12-21）で隠し input に入れるので、一覧・FAX用紙はそのまま使える */
+const PK_SUF=["完","までに完","出荷","着","日付だけ"],PK_WORD=["随時","随時出荷","随時でき次第　出荷してください"],PK_KEY="torihiki-duesuf-v1";
+const pkShow=(kind,v)=>v?(kind==="date"?`${mdS(v)}（${WD[new Date(v+"T00:00:00").getDay()]}）`:v):"📅 選ぶ";
+const pkIn=(attr,v,kind,lab)=>`<span class="pkw"><input type="hidden" ${attr} value="${esc(v||"")}"><button type="button" class="pkb${v?"":" ph"}" data-npk="${kind}" data-lab="${esc(lab)}">${esc(pkShow(kind,v))}</button></span>`;
+function pkOpen(btn){const inp=btn.parentNode.querySelector("input"),kind=btn.dataset.npk,due=kind==="due",t=ymd(new Date());let sel="",suf="完",cur;
+  try{suf=localStorage.getItem(PK_KEY)||suf}catch(e){}
+  if(!due)sel=inp.value;else if(inp.value){const m=inp.value.match(/^(\d{1,2})\/(\d{1,2})[\s　]*(.*)$/);if(m){sel=njDue({due1:inp.value})||"";suf=m[3]||"日付だけ"}}
+  cur=(sel||t).slice(0,7);
+  const d=njDlg("");d.className="o-pick";d.setAttribute("aria-label",btn.dataset.lab);
+  const set=(v,close)=>{inp.value=v;btn.textContent=pkShow(kind,v);btn.classList.toggle("ph",!v);inp.dispatchEvent(new Event("input",{bubbles:true}));if(close)d.close()};
+  const txt=()=>`${+sel.slice(5,7)}/${+sel.slice(8,10)}${suf==="日付だけ"?"":"　"+suf}`;
+  const draw=()=>{const [y,m]=cur.split("-").map(Number),pad=new Date(y,m-1,1).getDay(),n=new Date(y,m,0).getDate(),hol=holKnown(cur);let c="<span></span>".repeat(pad);
+    for(let i=1;i<=n;i++){const k=`${cur}-${pad2(i)}`,wd=(pad+i-1)%7,h=hol?dayKind(k):"";c+=`<button type="button" data-d="${k}" class="${wd===0?"sun ":wd===6?"sat ":""}${h==="red"?"hred ":h==="co"?"hco ":""}${k===t?"today ":""}${k===sel?"sel":""}"><span>${i}</span></button>`}
+    const b=(k,v,on)=>`<button type="button" data-${k}="${esc(v)}" aria-pressed="${!!on}">${esc(v)}</button>`;
+    d.innerHTML=`<div class="row" style="align-items:center"><strong class="grow">${esc(btn.dataset.lab)}</strong><button type="button" class="mini" data-dx>閉じる</button></div>
+      ${due?`<div class="seg pks"><span class="note">日付のあとに：</span>${[...PK_SUF,...(PK_SUF.includes(suf)?[]:[suf])].map(v=>b("suf",v,v===suf)).join("")}</div>`:""}
+      <div class="row" style="align-items:center"><button type="button" class="mini" data-mo="-1">‹ 前の月</button><strong class="grow" style="text-align:center;font-size:17px">${y}年${m}月</strong><button type="button" class="mini" data-mo="1">次の月 ›</button></div>
+      <div class="calg wd">${[...WD].map(w=>`<span>${w}</span>`).join("")}</div><div class="calg">${c}</div>
+      ${due?`<div class="seg pks"><span class="note">日付を決めない：</span>${PK_WORD.map(v=>b("word",v,inp.value===v)).join("")}</div><details><summary class="note">文字で入れる</summary><div class="row"><input id="pkT" class="grow" value="${esc(inp.value)}" aria-label="納期を文字で入れる"><button type="button" class="btn" data-tx>決定</button></div></details>`:""}
+      <div class="btns">${due?"":'<button type="button" class="btn" data-day0>今日</button>'}<button type="button" class="btn" data-clr>消す</button></div>`};
+  d.addEventListener("click",e=>{const x=e.target.closest("button");if(!x)return;const z=x.dataset;
+    if(z.mo){const [y,m]=cur.split("-").map(Number),q=new Date(y,m-1+(+z.mo),1);cur=ymd(q).slice(0,7);draw()}
+    else if(z.d||"day0" in z){sel=z.d||t;set(due?txt():sel,true)}
+    else if(z.suf){suf=z.suf;if(PK_SUF.includes(suf))try{localStorage.setItem(PK_KEY,suf)}catch(e){}if(sel)set(txt());draw()}
+    else if(z.word)set(z.word,true);else if("clr" in z)set("",true);else if("tx" in z)set(d.querySelector("#pkT").value.trim(),true)});
+  d.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="pkT"){e.preventDefault();set(e.target.value.trim(),true)}});draw()}
+// 加工内容のボタン。貼り方は1つだけ選べる。ボタンにない言葉は欄にそのまま残す
+const WK_PASTE=["1枚貼り","2枚貼り（A・Bあり）","2枚貼り（A・Bなし）"],WK_OPT=[...WK_PASTE,"底貼り直し","口","底","穴","紐","底パッド","ハッピータック"];
+const wkSplit=v=>String(v||"").replace(/A・B/g,"A\u0001B").split("・").map(t=>t.replace(/\u0001/g,"・").trim()).filter(Boolean);
+const wkChips=()=>`<div class="seg wkc">${WK_OPT.map(o=>`<button type="button" data-wko="${o}" aria-pressed="false">${o}</button>`).join("")}</div>`;
+function wkSync(){document.querySelectorAll(".wkw").forEach(w=>{const l=wkSplit(w.querySelector("input").value);w.querySelectorAll("[data-wko]").forEach(b=>b.setAttribute("aria-pressed",l.includes(b.dataset.wko)))})}
+document.addEventListener("input",e=>{if(e.target.closest&&e.target.closest(".wkw"))wkSync()});
+document.addEventListener("click",e=>{const p=e.target.closest("[data-npk]");if(p){e.preventDefault();pkOpen(p);return}
+  const b=e.target.closest("[data-wko]");if(!b)return;const i=b.closest(".wkw").querySelector("input"),o=b.dataset.wko;let l=wkSplit(i.value);
+  if(l.includes(o))l=l.filter(t=>t!==o);else{if(WK_PASTE.includes(o))l=l.filter(t=>!WK_PASTE.includes(t));l.push(o)}
+  i.value=[...WK_OPT.filter(t=>l.includes(t)),...l.filter(t=>!WK_OPT.includes(t))].join("・");i.dispatchEvent(new Event("input",{bubbles:true}))});
 // 一般内職の枠に名前を付ける・変える（その枠の内職と、つないだ案件の作業先の名前も変える）
 function njRename(n){const z=njSlots().find(y=>y.n===n);if(!z)return;
   const d=njDlg(`<form class="njdf"><strong>一般内職${n}の名前</strong><label>会社名・お名前<input id="nsN" autocomplete="off" value="${z.named?esc(z.name):""}" placeholder="決まったら入れてください"></label><div class="mverr" role="alert"></div>
@@ -861,7 +899,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v105";
+const APP_VER="v106";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1345,10 +1383,10 @@ const VIEWS={
         <button class="btn" type="button" id="n-slip" style="display:block;width:100%;margin:6px 0" hidden>📄 内職用の作業伝票を見る・送る</button>
         <span class="note">📄 は作業伝票が入っている案件です。選ぶと空いている品名・数量・加工内容が入り、案件の「内職加工」にも依頼先と状態が反映されます。</span></div>
         ${fi("item","品名","例：厳島神社 手提げ")}
-        <div class="row"><div class="grow">${fi("qty","数量","例：500枚")}</div><div class="grow">${fi("inDate","持ち込み日","","date")}</div></div>
-        ${fi("work","加工内容","例：2枚貼り（A・Bあり）・口・底・穴・紐")}
-        <div class="row"><div class="grow">${fi("due1","納期１","例：12/21 完")}</div><div class="grow">${fi("due2","納期２")}</div><div class="grow">${fi("due3","納期３")}</div></div>
-        <span class="note">納期は「12/21 完」「随時でき次第 出荷」など、${EXTV()?"自由に書いてください":"FAXに書く通りでOKです"}。日付を書くと近づいたら色が変わります。</span>
+        <div class="row"><div class="grow">${fi("qty","数量","例：500枚")}</div><div class="grow"><label><span id="n-inlab">${njIsHome(x.place)?"材料の引取日":"持ち込み日"}</span>${pkIn('id="n-inDate"',x.inDate,"date","渡す日")}</label></div></div>
+        <div class="wkw">${fi("work","加工内容（ボタンで選べます）","例：2枚貼り（A・Bあり）・口・底・穴・紐")}${wkChips()}</div>
+        <div class="row">${[1,2,3].map(k=>`<div class="grow"><label>納期${"１２３"[k-1]}${pkIn(`id="n-due${k}"`,x["due"+k],"due","納期"+"１２３"[k-1])}</label></div>`).join("")}</div>
+        <span class="note">納期を押すと、カレンダーと「随時」などのボタンが出ます。日付が近づいたら色が変わります。</span>
         ${fi("note","備考（任意）")}
         <strong>状態</strong>
         <div class="seg" id="n-st" style="flex-wrap:wrap">${NJ_ST.map(k=>`<button type="button" aria-pressed="${(x.st||NJ_ST[0])===k}" data-k="${k}">${k}</button>`).join("")}</div>
@@ -1357,12 +1395,12 @@ const VIEWS={
       </form>`,
       after(){
         const segPick=(id,k)=>{$(id).onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;x[k]=b.dataset.k;$(id).querySelectorAll("[data-k]").forEach(y=>y.setAttribute("aria-pressed",y.dataset.k===x[k]))}};
-        segPick("#n-place","place");segPick("#n-st","st");
+        segPick("#n-place","place");segPick("#n-st","st");$("#n-place").addEventListener("click",()=>{$("#n-inlab").textContent=njIsHome(x.place)?"材料の引取日":"持ち込み日"});wkSync();
         const sug=()=>{const box=$("#n-ordsug"),sel=$("#n-ord").value,it=$("#n-item").value;const c=it?ordOpen.map(o=>({o,s:njScore(it,o.name)})).filter(z=>z.s>=3&&z.o.id!==sel).sort((a,b)=>b.s-a.s).slice(0,3):[];
           box.innerHTML=c.length?`<span class="lbl">${sel?"ほかの候補":"この案件かも"}：</span>`+c.map(z=>`<button type="button" data-ordpick="${esc(z.o.id)}">📋 ${esc(ordName(z.o))}</button>`).join(""):""};
         const fillOrd=()=>{const o=ordOpen.find(z=>z.id===$("#n-ord").value);$("#n-slip").hidden=!(o&&o.slipGrid);return o};
         const picked=()=>{const o=fillOrd();if(o){const m=(o.materials||[]).find(m=>m.item==="内職加工")||{},n=String(m.qty||o.qty||"").replace(/[^\d０-９,]/g,"");
-          for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec]])if(v&&!$("#n-"+k).value.trim())$("#n-"+k).value=v}sug()};
+          for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec]])if(v&&!$("#n-"+k).value.trim())$("#n-"+k).value=v}wkSync();sug()};
         sug();fillOrd();$("#n-item").addEventListener("input",sug);$("#n-ord").onchange=picked;$("#n-slip").onclick=()=>ORD.slipSend($("#n-ord").value);
         $("#n-ordsug").onclick=e=>{const b=e.target.closest("[data-ordpick]");if(!b)return;$("#n-ord").value=b.dataset.ordpick;picked()};
         $("#nf").onsubmit=e=>{e.preventDefault();const v={};for(const k of ["item","qty","inDate","work","due1","due2","due3","note"])v[k]=$("#n-"+k).value.trim();
