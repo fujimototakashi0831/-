@@ -72,6 +72,8 @@
   async function call(url, opt = {}) {
     if (!valid()) { const e = new Error("login"); e.needLogin = true; throw e; }
     const r = await fetch(url, { ...opt, headers: { Authorization: "Bearer " + tok.access, "Content-Type": "application/json", ...(opt.headers || {}) } });
+    // 読み書きが続いてGoogleの1分あたりの上限に当たったら、少し待ってやり直す（シートが人数分あるため）
+    if (r.status === 429 && (opt.tries || 0) < 3) { await new Promise(ok => setTimeout(ok, [4000, 12000, 30000][opt.tries || 0])); return call(url, { ...opt, tries: (opt.tries || 0) + 1 }); }
     if (r.status === 401) { clearTok(); const e = new Error("login"); e.needLogin = true; throw e; }
     if (!r.ok) { const e = new Error("Google " + r.status + " " + (await r.text()).slice(0, 300)); e.status = r.status; throw e; }
     return r.json();
@@ -113,39 +115,57 @@
       try { JSON.parse(d); } catch (e) { d = row[2] || ""; try { JSON.parse(d); } catch (e2) { continue; } } // 右の列に別の書き込みがあってもC列だけで読む
       try { if (id === "meta:deleted") deleted = JSON.parse(d) || []; else map[id] = d; } catch (e) { /* skip a broken row */ }
     }
-    return { map, deleted };
+    return { map, deleted, rows: (v.values || []).length + 1 };
   }
 
-  // Merge with what is on the sheet now, so one device does not wipe out another device's edits:
-  // companies this device changed win; everything else is taken from the sheet.
   // どのシートに入れる行か：外部の施設あての内職（とその施設のFAX備考）は施設のシート、ほかは本体
   const MAIN = () => C.spreadsheetId;
   // 取引先（会社）の行＝IDに「:」が無い行（c001・g04 など）。予定・案件・連絡などは「sch:」「ord:」…で始まる
   const isCo = id => !String(id).includes(":");
   const coCount = map => Object.keys(map).filter(isCo).length;
-  const extOf = id => /^(nj|njn|ext):/.test(String(id));
+  // bo:（募集のまとめ）は本体だけ。hm: 連絡・募集／ha: 返事／hr: 既読／hs: お知らせの端末 は、その人のシートに入れる
+  const extOf = id => /^(nj|njn|ext|hm|ha|hr|hs):/.test(String(id));
   function extMapOf(rows) { const m = {}; if (mode === "ext") { if (extPlace) m[extPlace] = extSid; return m; }
     for (const p of rows) if (String(p.id).startsWith("ext:") && p.place && p.sid && extOk[p.sid] !== false) m[p.place] = p.sid; return m; }
   function sidOf(p, m) { const id = String(p.id);
     if (mode === "ext") return extOf(id) ? extSid : null; // 施設の端末からは内職の行だけ（ほかの行はどこにも書かない）
-    if (id.startsWith("nj:") && m[p.place]) return m[p.place];
+    if (/^(nj|hm|ha|hr|hs):/.test(id) && m[p.place]) return m[p.place];
     if (id.startsWith("njn:") && m[id.slice(4)]) return m[id.slice(4)];
     return MAIN(); }
+  // 施設・一般内職のシートは人数分あるので、読んだ内容を少しの間とっておく（Googleの読み取り回数の上限対策）
+  const extCache = {}, EXT_TTL = 60000;
+  async function readExt(sid, need) {
+    const c = extCache[sid]; if (c && !need && Date.now() - c.t < EXT_TTL) return c.r;
+    try { const r = await readRows(sid); extOk[sid] = true; extCache[sid] = { r, t: Date.now() }; return r; }
+    catch (e) {
+      if (e.needLogin) throw e;
+      if (e.status === 403 || e.status === 404) { extOk[sid] = false; delete extCache[sid]; console.error(e); return null; } // 共有されていない
+      if (need) throw e; // 一時的に読めない：書くのはやめて、あとでやり直す
+      console.error(e); return c ? c.r : null; }
+  }
   // 本体＋施設のシートを読んで1つにまとめる（施設のシートが読めないときは本体の分だけ）
-  async function readAll() {
+  // need(sid, とってある内容) が true のシートは必ず読み直す
+  async function readAll(need) {
     if (mode === "ext") { const r = await readRows(extSid); for (const j of Object.values(r.map)) { try { const p = JSON.parse(j); if (String(p.id).startsWith("ext:")) extPlace = p.place || extPlace; } catch (e) {} } return { map: r.map, deleted: r.deleted, parts: { [extSid]: r } }; }
     const main = await readRows(MAIN()); const map = { ...main.map }; let deleted = [...main.deleted]; const parts = { [MAIN()]: main };
-    for (const j of Object.values(main.map)) { let p; try { p = JSON.parse(j); } catch (e) { continue; } if (!String(p.id).startsWith("ext:") || !p.sid) continue;
-      try { const r = await readRows(p.sid); extOk[p.sid] = true; parts[p.sid] = r; Object.assign(map, r.map); deleted = deleted.concat(r.deleted); } catch (e) { if (e.needLogin) throw e; extOk[p.sid] = false; console.error(e); } }
+    const ex = [], placeOf = {}; for (const j of Object.values(main.map)) { let p; try { p = JSON.parse(j); } catch (e) { continue; } if (String(p.id).startsWith("ext:") && p.sid) { ex.push(p.sid); placeOf[p.sid] = p.place; } }
+    const got = await Promise.all(ex.map(sid => readExt(sid, need && need(sid, (extCache[sid] || {}).r))));
+    ex.forEach((sid, i) => { const r = got[i]; if (!r) return; parts[sid] = r;
+      // 社外の人も書けるシートなので、その依頼先の内職・連絡の行だけを受け取る（会社のほかのデータは上書きさせない）
+      for (const [id, j] of Object.entries(r.map)) { if (!/^(nj|njn|hm|ha|hr|hs):[^<>"'&]*$/.test(id)) continue;
+        try { const p = JSON.parse(j); if (p.id !== id || (id.startsWith("njn:") ? id.slice(4) : p.place) !== placeOf[sid]) continue; } catch (e) { continue; }
+        map[id] = j; }
+      deleted = deleted.concat(r.deleted.filter(id => /^(nj|njn|hm|ha|hr|hs):/.test(id))); });
     return { map, deleted: [...new Set(deleted)], parts };
   }
-  async function writeRows(sid, out, deleted) {
+  async function writeRows(sid, out, deleted, had) {
     const pad = r => { while (r.length < WIDTH) r.push(""); return r; }; // 前に長かった行の右の残りも消す
     const rows = [pad(["ID", "会社名", "データ（アプリが使います。直接編集しないでください）"])];
     for (const [id, j] of Object.entries(out)) { let n = ""; try { n = JSON.parse(j).name || ""; } catch (e) {} rows.push(pad([id, n, ...cells(j)])); }
     rows.push(pad(["meta:deleted", "（削除した会社）", ...cells(JSON.stringify(deleted))]));
     // 先に上から書き、成功してから下の余った行だけ消す（途中で失敗してもシートが空にならない）
     await call(rangeIn(sid, "A1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: rows }) });
+    if (had && rows.length >= had) return; // 前より行が減っていなければ、消す行は無い
     await call(rangeIn(sid, "A" + (rows.length + 1) + ":" + LASTCOL) + ":clear", { method: "POST", body: "{}" });
   }
 
@@ -155,15 +175,24 @@
     const job = pending; pending = null; if (!job) return;
     handlers.onStatus && handlers.onStatus("saving");
     try {
-      const all = await readAll();
+      const byId = {}; for (const p of job.companies) byId[p.id] = p;
+      // この端末の変更が関係する施設・一般内職のシートだけ読み直す
+      const need = (sid, c) => { if (!c) return false; const m0 = extMapOf(job.companies);
+        return Object.keys(c.map).some(id => job.deleted.includes(id) || (byId[id] && sidOf(byId[id], m0) !== sid)) || job.companies.some(p => (sidOf(p, m0) === sid || (p.sid === sid && String(p.id).startsWith("ext:"))) && (!(p.id in c.map) || lastJson[p.id] !== JSON.stringify(p))); };
+      const all = await readAll(need);
       const deleted = [...new Set([...all.deleted, ...job.deleted])];
       const m = extMapOf(mode === "ext" ? [] : job.companies);
-      const byId = {}; for (const p of job.companies) byId[p.id] = p;
+      const inOther = (id, sid) => Object.entries(all.parts).some(([k, x]) => k !== MAIN() && k !== sid && sids.includes(k) && id in x.map);
       // 施設のシートを先に、本体を最後に書く
       const sids = [...new Set(Object.values(m))]; if (mode !== "ext") sids.push(MAIN());
       const allOut = {}; let big = 0;
       for (const sid of sids) {
-        const remote = all.parts[sid] || { map: {}, deleted: [] }, isMain = sid === MAIN();
+        const isMain = sid === MAIN();
+        if (!all.parts[sid] && !isMain && extOk[sid] !== true) { // まだ読めていないシートには書かない（変更があるときはあとでやり直す）
+          const mine = job.companies.filter(p => sidOf(p, m) === sid);
+          if (mine.some(p => lastJson[p.id] !== JSON.stringify(p))) throw new Error("ext sheet not read");
+          for (const p of mine) allOut[p.id] = JSON.stringify(p); continue; }
+        const remote = all.parts[sid] || { map: {}, deleted: [] };
         let out = {};
         for (const [id, j] of Object.entries(remote.map)) { const p = byId[id]; if (p && sidOf(p, m) !== sid) continue; out[id] = j; } // 別のシートへ移った行
         if (isMain) { // シートが空（ほぼ空）に見えるときは、この端末が前に読んだ内容を土台にする（消えた行を書き戻す）
@@ -176,12 +205,17 @@
           if (Object.keys(back).length >= 5) for (const [id, j] of Object.entries(back)) if (!(id in out)) out[id] = j; }
         for (const p of job.companies) { if (sidOf(p, m) !== sid) continue; const j = JSON.stringify(p);
           // 変えた行／このシートにまだ無い内職の行（依頼先を変えた・施設のシートを作った直後）
-          if (lastJson[p.id] !== j || (!(p.id in remote.map) && extOf(p.id))) out[p.id] = j; }
+          if (lastJson[p.id] !== j || (mode !== "ext" && !(p.id in remote.map) && extOf(p.id) && !inOther(p.id, sid))) out[p.id] = j; }
         if (!isMain) for (const p of job.companies) if (String(p.id).startsWith("ext:") && p.sid === sid) out[p.id] = JSON.stringify(p); // 施設のシートにも自分の依頼先を書いておく
         for (const id of deleted) delete out[id];
         // 長すぎる行（Zまでに入りきらない）は書かない（シートにある前の内容を残す）
         for (const id of Object.keys(out)) if (out[id].length > CHUNK * (WIDTH - 2)) { big++; if (remote.map[id]) out[id] = remote.map[id]; else delete out[id]; }
-        await writeRows(sid, out, isMain ? deleted : deleted.filter(extOf));
+        // 施設・一般内職のシート：消した行の記録はそのシートにあった分だけ（ほかの人の名前が混ざらないように）。変わっていなければ書かない
+        if (isMain) await writeRows(sid, out, deleted);
+        else { const del = [...new Set([...remote.deleted, ...deleted.filter(id => id in remote.map)])], ids = Object.keys(out);
+          if (del.length !== remote.deleted.length || ids.length !== Object.keys(remote.map).length || ids.some(id => out[id] !== remote.map[id])) {
+            await writeRows(sid, out, del, remote.rows);
+            extCache[sid] = { r: { map: { ...out }, deleted: del, rows: ids.length + 2 }, t: Date.now() }; } }
         Object.assign(allOut, out);
       }
       if (big) handlers.onError && handlers.onError(new Error("大きすぎて保存できない案件がありました（作業伝票の表が大きすぎます）"));
@@ -217,10 +251,12 @@
     get user() { return window.TORIHIKI_NAME || user.name || user.email; }, // 呼び名があればそちら
     get email() { return user.email; },
     // Re-read the sheet (when the app comes back to the front), unless an edit of ours is still waiting.
-    async pull() {
+    // fresh = 今見ている一般内職の方のシートID（それだけは必ず読み直す）
+    async pull(fresh) {
       if (!enabled || !valid() || pending) return false;
-      const { map, deleted } = await readAll();
+      const { map, deleted } = await readAll(sid => sid === fresh);
       if (pending) return false;
+      if (mode === "ext") { lastJson = { ...map }; handlers.onSynced && handlers.onSynced(Object.values(map).map(j => JSON.parse(j)), deleted); return true; }
       if (Object.keys(map).length < 5 && Object.keys(lastJson).length >= 5) return false; // シートが空に見えるときは画面を消さない
       if (coCount(map) < 5 && coCount(lastJson) >= 5) return false; // 取引先だけ消えて見えるときも画面を消さない
       lastJson = { ...map };
@@ -230,9 +266,12 @@
     get signedIn() { return valid(); },
     // 施設の方の「内職だけ」の画面のとき、その依頼先の名前（社内の人は ""）
     get extPlace() { return mode === "ext" ? (extPlace || "（施設）") : ""; },
+    get extSid() { return mode === "ext" ? extSid : ""; },
+    get extAsk() { try { return !!localStorage.getItem(EXTK); } catch (e) { return false; } }, // 専用リンクで開いた端末
+    setExt(sid) { try { localStorage.setItem(EXTK, sid); } catch (e) {} },
     // 施設用のスプレッドシートを作る（共有は作った人がGoogleスプレッドシートの「共有」で施設の方のGmailに）
-    async createExt(place) {
-      const r = await call("https://sheets.googleapis.com/v4/spreadsheets", { method: "POST", body: JSON.stringify({ properties: { title: "東洋ビジネス 内職進捗（" + place + "）" }, sheets: [{ properties: { title: TAB } }] }) });
+    async createExt(place, title) {
+      const r = await call("https://sheets.googleapis.com/v4/spreadsheets", { method: "POST", body: JSON.stringify({ properties: { title: title || "東洋ビジネス 内職進捗（" + place + "）" }, sheets: [{ properties: { title: TAB } }] }) });
       extOk[r.spreadsheetId] = true; return { sid: r.spreadsheetId, url: r.spreadsheetUrl };
     },
     // Returns {companies, deleted} when a saved login is still valid, or null when a tap on

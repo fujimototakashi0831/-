@@ -203,7 +203,7 @@ details.card summary{cursor:pointer;list-style:none}details.card summary::-webki
 .dmphdlg{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh;text-align:center}.dmphdlg::backdrop{background:rgba(0,0,0,.85)}
 .dmphdlg img{max-width:96vw;max-height:88vh;display:block;margin:0 auto}.dmphdlg .note{color:#eee;padding:6px}
 .pick{display:flex;flex-direction:column;gap:6px}
-#dmto{align-items:stretch;text-align:left}#dmto label{justify-content:flex-start;padding:6px 4px;font-size:16px}
+#dmto,#hwto{align-items:stretch;text-align:left}#dmto label,#hwto label{justify-content:flex-start;padding:6px 4px;font-size:16px}
 .tile .dmn{position:absolute;top:10px;right:10px}.tile{position:relative}
 .fbitem .who{font-size:12px;color:var(--muted)}
 .fbitem.fin{opacity:.75}
@@ -218,6 +218,7 @@ details .njitem{margin-top:8px}
 .njwork{font-size:14px}.njmeta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}.njmeta b{color:var(--ink)}
 .chip.njst{background:var(--c-shz-bg);color:var(--c-shz)}.chip.njst.s1{background:var(--c-tok-bg);color:var(--c-tok)}.chip.njst.s2{background:var(--c-shi-bg);color:var(--c-shi)}.chip.njst.s3{background:var(--line);color:var(--muted)}
 .chip.njpl{border:1px solid var(--line);color:var(--muted)}.chip.njord{border:1px solid var(--c-tok);color:var(--c-tok);background:transparent;margin-top:2px;white-space:normal}.chip.njlate{background:#c0392b;color:#fff}.chip.njsoon{background:var(--warn);color:#fff}
+.hwbtn{font:inherit;color:inherit;text-align:left;width:100%;cursor:pointer}.bub .njitem{min-width:240px}.njitem .btns [aria-pressed="true"]{outline:3px solid var(--kraft);outline-offset:1px}
 .njsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.njsum div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center;display:flex;flex-direction:column}
 .njsum b{font-size:22px;font-family:var(--f-head)}.njsum span{font-size:12px;color:var(--muted)}.njsum .s1 b{color:var(--c-tok)}.njsum .s2 b{color:var(--c-shi)}
 .app.wide{max-width:1100px}.njt td:nth-child(2),.njt td:nth-child(4),.njt td:nth-child(5){white-space:nowrap}
@@ -249,6 +250,7 @@ details .njitem{margin-top:8px}
 <script src="cloud.js"></script>
 <script src="push.js"></script>
 <script src="orders.js"></script>
+<script src="workers.js"></script>
 <script>
 // ---------- sample data (fictional) ----------
 const TYPES=["外注先","仕入先","得意先","その他"];
@@ -276,7 +278,7 @@ const isH=x=>String(x&&x.id).startsWith("hol:");
 const HKEY="torihiki-hol-v1";
 let HOL={id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{HOL=JSON.parse(localStorage.getItem(HKEY))||HOL}catch(e){}
 // お知らせ: rows "sub:<email>" (who receives, and their phones), "msg:..." (a 周回 sent to someone), "key:push" (key pair + relay URL)
-const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|ext):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了・新しい作業伝票を見た時刻
+const isM=x=>/^(sub|msg|key|ack|fb|dm|dmr|nj|njn|ord|shs|ext|bo|hm|ha|hr|hs):/.test(String(x&&x.id)); // ord: 案件・進捗（orders.js）, shs: 発送完了・新しい作業伝票を見た時刻
 const MKEY="torihiki-misc-v1";
 let MISC=[];try{MISC=JSON.parse(localStorage.getItem(MKEY))||[]}catch(e){}
 MISC=MISC.filter(x=>!DELETED.includes(x.id));DB=DB.filter(x=>!isM(x));
@@ -356,7 +358,7 @@ const memberName=em=>{if(NAME_BY_EMAIL[em])return NAME_BY_EMAIL[em];const r=MISC
 function dmMarkRead(from){const em=myEmail();if(!em||!dmUnreadFrom(from))return;let r=MISC.find(y=>y.id==="dmr:"+em);if(!r){r={id:"dmr:"+em,name:"連絡の既読："+(Cloud.user||em),seen:{}};MISC.push(r)}
   r.seen=Object.assign({},r.seen,{[from]:Date.now()});save();setBadge()}
 // the number on a person's app icon: 周回のお知らせ + 未読の連絡
-const unreadFor=em=>inboxFor(em).length+dmUnreadFor(em)+ORD.shipNew(em).length+ORD.slipNew(em).length;
+const unreadFor=em=>inboxFor(em).length+dmUnreadFor(em)+ORD.shipNew(em).length+ORD.slipNew(em).length+HW.unread(em);
 // ph = 写真ID の配列（先に dmUpPhotos でシートの「写真」タブへ送ったもの。相手が何人でも写真は1枚ずつ）
 async function sendDm(toList,text,ph){const now=Date.now(),grp=now.toString(36);ph=ph||[];
   const gone=MISC.filter(x=>isDm(x)&&now-(x.at||0)>90*864e5);gone.forEach(x=>{MISC=MISC.filter(y=>y!==x);markDeleted(x.id)}); // 90日で消える
@@ -392,14 +394,14 @@ function dmInboxHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const em=myEm
   const by={};un.forEach(x=>{(by[x.fromEmail]=by[x.fromEmail]||[]).push(x)});
   return `<div class="card now"><span class="eyebrow">新しい連絡（${un.length}件）</span>${Object.entries(by).map(([f,l])=>{const last=l.sort((a,b)=>b.at-a.at)[0];
     return `<button type="button" class="dmrow" data-go="chat" data-arg="${esc(f)}"><span class="av">${esc(String(memberName(f)||"?").slice(0,1))}</span><span class="grow"><strong>${esc(memberName(f))}さん</strong><div class="sub">${esc(dmLine(last))}</div></span><span class="dmn">${l.length}</span></button>`}).join("")}</div>`}
-function setBadge(){const n=window.Cloud&&Cloud.enabled?inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length+ORD.slipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
+function setBadge(){const n=EXTV()?HW.badge():window.Cloud&&Cloud.enabled?HW.badge()+inbox().length+dmUnreadFor(myEmail())+ORD.shipNew(myEmail()).length+ORD.slipNew(myEmail()).length:0;if(!n&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications()).then(l=>(l||[]).forEach(x=>x.close())).catch(()=>{}); // Androidは出ているお知らせの数がアイコンの数字になるので、全部読んだら消す
 try{if(navigator.setAppBadge){if(n)navigator.setAppBadge(n).catch(()=>{});else navigator.clearAppBadge().catch(()=>{})}}catch(e){}}
 // 取引先の控え：会社が5件以上あるときだけ端末に残す（シートから取引先が消えても、この控えから戻せる）
 const COBK="torihiki-cobackup-v1";
 function coBackup(){try{if(DB.length>=5)localStorage.setItem(COBK,JSON.stringify(DB))}catch(e){}}
 function coSaved(){let b=[];try{b=JSON.parse(localStorage.getItem(COBK))||[]}catch(e){}return Array.isArray(b)&&b.length>=DB.length?b:DB.slice()}
 function splitRows(all){DB=all.filter(x=>!isS(x)&&!isH(x)&&!isM(x));SCHED=all.filter(isS);MISC=all.filter(isM);njPlacesNow();try{localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}setBadge();HOL=all.find(x=>x.id==="hol:edits")||{id:"hol:edits",name:"会社カレンダーの修正",days:{}};try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL))}catch(e){}coBackup()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save(EXTV()?MISC.filter(x=>/^(nj|njn|ext):/.test(String(x.id))):[...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));localStorage.setItem(SKEY,JSON.stringify(SCHED));localStorage.setItem(HKEY,JSON.stringify(HOL));localStorage.setItem(MKEY,JSON.stringify(MISC))}catch(e){}if(window.Cloud&&Cloud.enabled)Cloud.save(EXTV()?MISC.filter(x=>/^(nj|njn|ext|hm|ha|hr|hs):/.test(String(x.id))):[...DB,...SCHED,...(Object.keys(HOL.days).length?[HOL]:[]),...MISC],DELETED)}
 async function ensureKey(){let k=pushKey();if(k&&k.pub&&k.jwk)return k;const nk=await Push.newKeys();if(!k){k={id:"key:push",name:"お知らせの鍵（消さないでください）",relay:""};MISC.push(k)}Object.assign(k,nk);save();return k}
 // 周回が届いた（このアカウント宛て）
 function inboxHtml(){const m=inbox();if(!m.length)return "";
@@ -428,9 +430,10 @@ function sentHtml(){if(!(window.Cloud&&Cloud.enabled))return "";const seen=new S
     return `<div class="mini-row" style="flex-wrap:wrap"><div class="grow"><div class="row">${stat}<strong>${esc(x.toName||"")}さん</strong>${pushChip(x.pushSt)}</div><div class="sub">${x.date&&x.date!==ymd(new Date(x.at))?dLabel(x.date)+"分　":""}${hhmm(x.at)} 送信　${x.cancelled?"<s>":""}${st.length}か所：${esc(n.slice(0,3).join(" → "))}${n.length>3?" ほか":""}${x.cancelled?"</s>":""}</div></div>
       ${x.cancelled?"":`<div class="tools"><button class="mini" data-sentedit="${x.id}">変更する</button><button class="mini" data-sentcancel="${x.id}">中止する</button></div>`}</div>`}).join("")}</div>`}
 // お知らせを送って結果を返す: "ok" | "nosub"(相手の端末が未登録) | "norelay"(送信役URLなし) | "err:<code>" | "fail"
-async function pushRaw(email,payload){const r=MISC.find(x=>x.id==="sub:"+email),k=pushKey();
+const pushRaw=(email,payload)=>pushRow(MISC.find(x=>x.id==="sub:"+email),payload,()=>unreadFor(email));
+async function pushRow(r,payload,count){const k=pushKey();
   if(!k||!k.relay||!k.jwk)return "norelay";if(!r||!(r.subs||[]).length)return "nosub";
-  try{payload.badge=unreadFor(email)||1;const codes=await Push.send(k.relay,k,r.subs,payload);
+  try{payload.badge=count()||1;const codes=await Push.send(k.relay,k,r.subs,payload);
     const gone=r.subs.filter((s,i)=>codes[i]===404||codes[i]===410);if(gone.length){r.subs=r.subs.filter(s=>!gone.includes(s));save()}
     return codes.some(c=>c>=200&&c<300)?"ok":gone.length===r.subs.length+gone.length&&gone.length?"nosub":"err:"+codes.join(",")}
   catch(err){console.error(err);return "fail"}}
@@ -463,13 +466,16 @@ async function sendChange(){const x=MISC.find(y=>y.id===SENT.id);if(!x){endSentE
 async function cancelSent(id){const x=MISC.find(y=>y.id===id);if(!x)return;x.cancelled=true;x.rev=(x.rev||0)+1;x.changedAt=Date.now();save();render();try{await Cloud.flushNow()}catch(e){}
   const note=await pushTo(x.to,{title:"周回が中止になりました",body:`${Cloud.user}さんから送った周回（${(x.stops||[]).length}か所）は中止です`,tag:"route"},x);toast(`${x.toName}さんに中止を知らせました。${note}`)}
 // このスマホがお知らせ（アイコンのバッジ）を受け取れる状態か: 許可・登録のどちらかが欠けていれば案内を出す
-function pushReady(){const mine=MISC.find(x=>x.id==="sub:"+myEmail());return !!localStorage.getItem("torihiki-push-v1")&&"Notification" in window&&Notification.permission==="granted"&&!!(mine&&(mine.subs||[]).length)}
+// 登録先の行: 社内の人は sub:<email>、一般内職の方は自分のシートの hs:<…>
+const myPushRow=make=>{const w=HW.isWorker()&&HW.me(),id=w?"hs:"+w.id.slice(4):"sub:"+myEmail();let r=MISC.find(x=>x.id===id);
+  if(!r&&make){r=w?{id,name:"お知らせの登録",place:w.place,subs:[]}:{id,name:Cloud.user||myEmail(),email:myEmail(),subs:[]};MISC.push(r)}return r};
+function pushReady(){const mine=myPushRow();return !!localStorage.getItem("torihiki-push-v1")&&"Notification" in window&&Notification.permission==="granted"&&!!(mine&&(mine.subs||[]).length)}
 function pushPromptHtml(){if(!(window.Cloud&&Cloud.enabled)||!myEmail()||pushReady())return "";
   if(!("Notification" in window)||!("serviceWorker" in navigator))return `<div class="card" style="border:2px solid var(--navy)"><strong>🔔 アイコンに数字（バッジ）を出すには</strong><span class="note">iPhoneは、Safariの共有ボタン →「ホーム画面に追加」で入れたアプリから開くと、お知らせを受け取れるようになります。</span></div>`;
   if(Notification.permission==="denied")return `<div class="card" style="border:2px solid var(--warn)"><strong>🔔 お知らせが「許可しない」になっています</strong><span class="note">このままでは周回や連絡が届いてもアイコンに数字が出ません。iPhoneは 設定 → 通知 → 東洋ビジネス、Androidは 設定 → アプリ → 東洋ビジネス → 通知 で、通知を許可（iPhoneは「バッジ」も）オンにしてから、下のボタンを押してください。</span><button class="btn primary" data-pushon="1">このスマホでお知らせを受け取る</button></div>`;
   return `<div class="card" style="border:2px solid var(--navy)"><strong>🔔 お知らせがまだオフです</strong><span class="note">オンにすると、周回や連絡が届いたときにお知らせが出て、アプリのアイコンに数字（バッジ）が付きます。押したあと「許可」を選んでください。</span><button class="btn primary xl" data-pushon="1">このスマホでお知らせを受け取る</button></div>`}
-async function pushOn(){try{const em=myEmail();if(!em)throw new Error("ログインしてから押してください");const k=await ensureKey();const sub=await Push.subscribe(k.pub);
-  let r=MISC.find(x=>x.id==="sub:"+em);if(!r){r={id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]};MISC.push(r)}
+async function pushOn(){try{const em=myEmail();if(!em)throw new Error("ログインしてから押してください");const w=HW.isWorker()&&HW.me();if(w&&!w.pk)throw new Error("まだ準備ができていません。東洋ビジネスに連絡してください");const k=w?{pub:w.pk}:await ensureKey();const sub=await Push.subscribe(k.pub);
+  const r=myPushRow(true);
   r.subs=(r.subs||[]).filter(x=>x.endpoint!==sub.endpoint);r.subs.push({endpoint:sub.endpoint,keys:sub.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()});r.subs=r.subs.slice(-4);
   save();try{localStorage.setItem("torihiki-push-v1","1")}catch(e){}render();toast("お知らせを受け取れるようにしました")}catch(err){console.error(err);toast(err.message||"できませんでした")}}
 const whoNames=to=>(to||[]).map(memberName).join("・");
@@ -757,7 +763,8 @@ document.addEventListener("click",e=>{
   const g=e.target.closest("[data-go]"); if(g) go(g.dataset.go,g.dataset.arg);
 });
 function render(){
-  if(EXTV()){if(stack[0].view!=="nai"||!stack.every(x=>["nai","naiedit"].includes(x.view)))stack=[{view:"nai"}]} // 施設の方は内職の画面だけ
+  if(HW.isWorker()){if(stack[0].view!=="hhome"||!stack.every(x=>HW.WVIEWS.includes(x.view)))stack=[{view:"hhome"}]} // 一般内職の方は自分あての募集・連絡・内職だけ（見せる画面は HW.WVIEWS）
+  else if(EXTV()){if(stack[0].view!=="nai"||!stack.every(x=>["nai","naiedit"].includes(x.view)))stack=[{view:"nai"}]} // 施設の方は内職の画面だけ
   else if(stack[0].view!=="home")stack.unshift({view:"home"}); // メイン画面 is always the first screen; ‹戻る goes back to it
   const cur=stack[stack.length-1];
   try{sessionStorage.setItem("torihiki-stack-v1",JSON.stringify(stack))}catch(e){}
@@ -776,7 +783,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v100";
+const APP_VER="v101";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -825,6 +832,7 @@ const VIEWS={
       ${x.cancelled?"":`<button class="btn primary xl" data-msgrun="${x.id}">${mine?"変更後の周回にする":"この周回を始める"}</button>`}
       ${k?`<button class="btn" data-msgack="${x.id}">確認した</button>`:""}`}},
   ...ORD.views,
+  ...HW.views,
   home(){
     const t=ymd(new Date()),stops=liveStops(),done=stops.filter(s=>s.done).length,todayS=schedOn(t).length,tomS=schedOn(addDays(t,1)).length;
     const d=new Date(),h=d.getHours(),hello=h<10?"おはようございます":h<18?"こんにちは":"おつかれさまです";
@@ -835,6 +843,7 @@ const VIEWS={
       <div class="hello"><div class="hd">${who}${hello}</div><div class="note">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）${kind==="red"?"　休日":kind==="co"?"　会社の休日":""}</div></div>
       ${pushPromptHtml()}
       ${dmInboxHtml()}
+      ${HW.inboxHtml()}
       ${ORD.slipNewHtml()}
       ${ORD.shipHtml()}
       ${inboxHtml()}
@@ -847,7 +856,7 @@ const VIEWS={
         ${window.Cloud&&Cloud.enabled?(()=>{const g=allRoutes(),t=ymd(new Date()),td=g.find(x=>x.date===t);return tile("allr","👥","みんなの周回",td&&td.sent.length?`今日 ${td.sent.map(x=>esc(x.toName||"")).join("・")}`:g.length?`${dLabel(g[0].date)}から`:"誰がどこを回るか")})():""}
         ${tile("spot","📍","一覧にない場所","スポットへ行く")}
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
-        ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
+        ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail())+HW.unread(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
         ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[1]).length;return tile("nai","🧰","内職進捗スケジュール",o.length?`作業中 ${wk}件・随時引き取り ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
         ${ORD.tiles(tile)}
         ${(()=>{const n=fbNew();return tile("fb","💬","ご意見箱",n?`新しい意見 ${n}件`:"使いにくい所・ほしい機能",n?"hasnew":"")})()}
@@ -1090,7 +1099,8 @@ const VIEWS={
       <div class="pick">${rows.length?rows.map(({m,last,n})=>`<button type="button" class="dmrow" data-go="chat" data-arg="${esc(m.email)}"><span class="av">${esc(String(m.name||"?").slice(0,1))}</span>
         <span class="grow"><strong>${esc(m.name)}さん</strong><div class="sub">${last?(last.fromEmail===em?"あなた：":"")+esc(dmLine(last)):(m.subs||[]).length?"まだ連絡はありません":"お知らせ未設定（アプリを開くと見えます）"}</div></span>
         ${last?`<span class="note" style="flex:0 0 auto">${dt(last.at)}</span>`:""}${n?`<span class="dmn">${n}</span>`:""}</button>`).join(""):`<div class="card"><span class="note">まだほかのメンバーがいません。下の「メンバーを追加」でGoogleのメールアドレスを入れると、すぐに送れます。</span></div>`}</div>
-      <details class="card" ${rows.length?"":"open"}><summary><strong>メンバーを追加（アプリをまだ開いていない人）</strong></summary>
+      ${HW.talkHtml()}
+      <details class="card" ${rows.length?"":"open"}><summary><strong>メンバーを追加（社内の人・アプリをまだ開いていない人）</strong></summary>
         <form id="memf" class="pick"><label>Googleのメールアドレス<input id="memE" type="email" autocomplete="off" placeholder="例：taro@gmail.com"></label>
         <label>呼び名<input id="memN" placeholder="例：西"></label><span class="note">アプリを許可した（スプレッドシートを共有した）アカウントを入れてください。お知らせは、その人がアプリで「お知らせを受け取る」をオンにすると届きます。</span>
         <button class="btn" type="submit">追加する</button></form></details>`,
@@ -1189,7 +1199,7 @@ const VIEWS={
       }};
   },
   nai(){
-    const all=njList(),pl=NJ.place,inPl=x=>pl==="すべて"||x.place===pl;
+    const all=njList(),pl=NJ.place,homes=HW.people().length,inPl=x=>pl==="すべて"||(pl===HW.GROUP?HW.isHome(x.place):x.place===pl);
     const open=all.filter(x=>inPl(x)&&x.st!==NJ_ST[2]).sort((a,b)=>(njDue(a)||"9999").localeCompare(njDue(b)||"9999")),fin=all.filter(x=>inPl(x)&&x.st===NJ_ST[2]).reverse();
     const cnt=s=>open.filter(x=>x.st===s).length;
     const card=x=>{const w=njWarn(x),i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1];
@@ -1202,10 +1212,10 @@ const VIEWS={
         <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
     return {title:"内職進捗スケジュール",html:`
       ${EXTV()?`<div class="card"><strong>${esc(Cloud.extPlace)} さま</strong><span class="note">株式会社東洋ビジネスからお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めてください。</span></div>`
-      :`<div class="note">${esc(NJ_PLACES.join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。</div>
-      <div class="seg" id="njpl">${["すべて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:esc(NJ_SHORT[k]||k)}</button>`).join("")}</div>`}
+      :`<div class="note">${esc([...NJ_PLACES.filter(p=>!HW.isHome(p)),HW.GROUP].join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。<br>担当：刑務所・拘置所は藤本さん・広実さん、一般内職は西さん</div>
+      <div class="seg" id="njpl">${["すべて",...NJ_PLACES.filter(p=>!HW.isHome(p)),...(homes?[HW.GROUP]:[])].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:esc(NJ_SHORT[k]||k)}</button>`).join("")}</div>`}
       <div class="njsum">${NJ_ST.map((s,k)=>`<div class="s${k}"><b>${s===NJ_ST[2]?fin.length:cnt(s)}</b><span>${s}</span></div>`).join("")}</div>
-      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ ${EXTV()?"内職を入れる":"新しく依頼する"}</button>${EXTV()?"":`<button class="btn" data-go="naislip">📄 作業伝票を選んで送る</button><button class="btn" data-go="naifax" data-arg="${NJ_BASE.includes(pl)?pl:"まとめて"}">🖨 FAX用紙（加工予定表）</button>`}</div>
+      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ ${EXTV()?"内職を入れる":"新しく依頼する"}</button>${EXTV()?"":`<button class="btn" data-go="hw">🙋 一般内職の募集</button><button class="btn" data-go="naislip">📄 作業伝票を選んで送る</button><button class="btn" data-go="naifax" data-arg="${NJ_BASE.includes(pl)?pl:"まとめて"}">🖨 FAX用紙（加工予定表）</button>`}</div>
       <div class="seg" id="njmode"><span class="note" style="align-self:center">表示：</span>${["表","カード"].map(k=>`<button type="button" aria-pressed="${NJ.mode===k}" data-k="${k}">${k==="表"?"一覧表（Excelのように）":"カード"}</button>`).join("")}</div>
       ${!open.length?`<div class="card"><span class="note">進行中の内職はありません。</span></div>`:NJ.mode==="表"?`<div class="njtw"><table class="njt"><thead><tr><th>状態</th><th>依頼先</th><th>品名</th><th>数量</th><th>持ち込み</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>備考</th></tr></thead><tbody>${open.map(x=>{const i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1],w=njWarn(x);
         return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}${njSlipBtn(x,"mini")}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
@@ -1213,7 +1223,7 @@ const VIEWS={
       ${fin.length?`<details class="card"><summary><strong>完了（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
       ${EXTV()?"":`<details class="card"><summary><strong>🔒 外部の施設（B型など）に内職だけ見せる</strong></summary>
         <span class="note">施設ごとに「内職だけのスプレッドシート」を作ります。施設の方はそのシートだけが共有されるので、取引先・案件・連絡などは見えません。その施設あての内職だけが施設の方に見え、施設側でも状態を進められます。</span>
-        ${extRows().map(x=>`<div class="card"><strong>${esc(x.place)}</strong>
+        ${extRows().filter(x=>x.kind!=="home").map(x=>`<div class="card"><strong>${esc(x.place)}</strong>
           <div class="btns"><button class="btn" data-copy="${esc(extLink(x))}" data-label="施設用のリンクを">🔗 施設用のリンクをコピー</button>${x.url?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">📄 シートを開く（共有する）</a>`:""}</div></div>`).join("")}
         <span class="note"><b>施設の方を追加する手順</b><br>① 下で施設を追加（初回だけ）<br>② 「シートを開く」→右上の「共有」→施設の方のGmailを「編集者」で追加<br>③ Google Cloud の「テストユーザー」にも同じGmailを追加<br>④ 「施設用のリンク」を施設の方に送り、そのリンクから開いてホーム画面に追加してもらう<br>やめるときは ② と ③ から外せば見えなくなります。</span>
         <div class="row"><input id="extnm" class="grow" placeholder="施設の名前（依頼先として表示）"><button class="btn primary" id="extadd" type="button">施設を追加</button></div></details>
@@ -1242,17 +1252,19 @@ const VIEWS={
   },
   naiedit(arg){
     const ex=arg&&String(arg).startsWith("nj:")?MISC.find(y=>y.id===arg):null;
-    if(ex)njList();const x=ex?Object.assign({},ex):{place:arg&&String(arg).startsWith("pl:")?arg.slice(3):NJ_PLACES[0],item:"",qty:"",inDate:"",work:"",due1:"",due2:"",due3:"",note:"",st:NJ_ST[0]};
+    if(ex)njList();const x=ex?Object.assign({},ex):{place:arg==="pl:"+HW.GROUP?(HW.people()[0]||{place:NJ_PLACES[0]}).place:arg&&String(arg).startsWith("pl:")?arg.slice(3):NJ_PLACES[0],item:"",qty:"",inDate:"",work:"",due1:"",due2:"",due3:"",note:"",st:NJ_ST[0]};
     const fromOrd=!ex&&arg&&String(arg).startsWith("ord:")?MISC.find(o=>o.id===arg):null;
     if(fromOrd){const m=(fromOrd.materials||[]).find(m=>m.item==="内職加工")||{};const n=String(m.qty||fromOrd.qty||"").replace(/[^\d０-９,]/g,"");
       Object.assign(x,{ord:fromOrd.id,item:fromOrd.name||"",qty:n?n+"枚":"",work:m.spec||""});const sp=String(m.supplier||"");const pl=NJ_PLACES.find(p=>sp.includes(NJ_SHORT[p]));if(pl)x.place=pl}
+    const fromHw=!ex&&arg&&String(arg).startsWith("hm:")?HW.prefill(arg):null; // 募集に手を挙げた方に「お願いする」
+    if(fromHw)for(const k in fromHw)if(fromHw[k])x[k]=fromHw[k];
     const ordAll=MISC.filter(o=>String(o.id).startsWith("ord:")),ordOpen=ordAll.filter(o=>!ORD.isDone(o)||o.id===x.ord).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
     const ordName=o=>`${o.name||"（物件名なし）"}${o.customer?"（"+o.customer+"）":""}`;
     const fi=(k,lab,ph="",type="text")=>`<label>${lab}<input id="n-${k}" type="${type}" value="${esc(x[k])}" placeholder="${ph}"></label>`;
     return {title:ex?"内職を直す":"内職を依頼する",html:`
       <form class="card" id="nf">
         ${EXTV()?"":`<strong>依頼先</strong>`}
-        <div class="seg" id="n-place" ${EXTV()?"hidden":""}>${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${x.place===k}" data-k="${k}">${k}</button>`).join("")}</div>
+        <div class="seg" id="n-place" style="flex-wrap:wrap" ${EXTV()?"hidden":""}>${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${x.place===k}" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>
         <div ${EXTV()?"hidden":""}><strong>作業伝票（案件）を選ぶ</strong>
         <select id="n-ord"><option value="">選ばない</option>${ordOpen.map(o=>`<option value="${esc(o.id)}" ${x.ord===o.id?"selected":""}>${o.slipGrid?"📄 ":""}${esc(ordName(o))}</option>`).join("")}</select>
         <div class="sugg" id="n-ordsug"></div>
@@ -1266,7 +1278,7 @@ const VIEWS={
         ${fi("note","備考（任意）")}
         <strong>状態</strong>
         <div class="seg" id="n-st" style="flex-wrap:wrap">${NJ_ST.map(k=>`<button type="button" aria-pressed="${(x.st||NJ_ST[0])===k}" data-k="${k}">${k}</button>`).join("")}</div>
-        <button class="btn primary xl" type="submit">保存</button>
+        <button class="btn primary xl" type="submit">${fromHw?`保存して${esc(x.place)}さんにお願いする`:"保存"}</button>
         ${ex?`<button class="btn" type="button" id="ndel">この内職を消す</button>`:""}
       </form>`,
       after(){
@@ -1284,7 +1296,7 @@ const VIEWS={
           const live=ex&&MISC.find(y=>y.id===ex.id);const row=live||ex||{id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
           const oldOrd=row.ord;Object.assign(row,v,{place:x.place,st:x.st,stv2:1,name:"内職："+v.item,upd:Date.now(),updBy:Cloud.user||"",ord:$("#n-ord").value||undefined});if(!live)MISC.push(row);
           njSync(row,oldOrd);
-          NJ.place=NJ.place==="すべて"?"すべて":x.place;save();back();toast("保存しました")};
+          NJ.place=NJ.place==="すべて"?"すべて":HW.isHome(x.place)?HW.GROUP:x.place;save();if(fromHw)HW.asked(arg,row);back();toast("保存しました")};
         if($("#ndel"))$("#ndel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
           if(ex.ord)njSync(Object.assign({},ex,{gone:true}));MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
       }};
@@ -1516,19 +1528,19 @@ const VIEWS={
 };
 // after the no-tap Google sign-in (or an app update) the page reloads: go back to the screen the person was on
 function restoreStack(){try{const st=JSON.parse(sessionStorage.getItem("torihiki-stack-v1")||"null");if(!Array.isArray(st)||!st.length||!["home","today"].includes(st[0].view))return;
-  while(st.length>1&&["edit","sedit","spot","naiedit","naifax","order"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
-const editing=()=>["edit","sedit","spot","naiedit","naifax","order"].includes((stack[stack.length-1]||{}).view);
+  while(st.length>1&&["edit","sedit","spot","naiedit","naifax","order","hwnew"].includes(st[st.length-1].view))st.pop();if(st.every(x=>VIEWS[x.view]))stack=st}catch(e){}}
+const editing=()=>["edit","sedit","spot","naiedit","naifax","order","hwnew"].includes((stack[stack.length-1]||{}).view);
 // everyone who opens the app gets a "sub:<email>" row, so they can be picked in 連絡 (phones are added by お知らせを受け取る)
 function ensureMember(){const em=myEmail();if(!em||EXTV())return;let r=MISC.find(x=>x.id==="sub:"+em);if(!r){MISC.push({id:"sub:"+em,name:Cloud.user||em,email:em,subs:[]});save()}else if(!r.email||(window.TORIHIKI_NAME&&r.name!==window.TORIHIKI_NAME)){r.email=em;if(window.TORIHIKI_NAME)r.name=window.TORIHIKI_NAME;save()}healSub()}
 // このスマホがお知らせオンなのに、シートの sub:<email> 行に端末が無い（シートの復元などで消えた）ときは、開いただけで登録し直す（タップ不要）
-async function healSub(){try{const em=myEmail(),k=pushKey();if(EXTV()||!em||!k||!k.pub||!window.Push||!("Notification" in window)||Notification.permission!=="granted")return;
+async function healSub(){try{const em=myEmail(),w=HW.isWorker()&&HW.me(),k=w?{pub:w.pk}:pushKey();if((EXTV()&&!w)||!em||!k||!k.pub||!window.Push||!("Notification" in window)||Notification.permission!=="granted")return;
   const cur=await Push.current();if(!cur||!cur.endpoint||(cur.pub&&cur.pub!==k.pub))return;
-  const r=MISC.find(x=>x.id==="sub:"+em);if(!r||(r.subs||[]).some(x=>x.endpoint===cur.endpoint))return;
+  const r=myPushRow(!!w);if(!r||(r.subs||[]).some(x=>x.endpoint===cur.endpoint))return;
   r.subs=(r.subs||[]).concat({endpoint:cur.endpoint,keys:cur.keys,ua:navigator.userAgent.slice(0,90),at:Date.now()}).slice(-4);save()}catch(e){console.error(e)}}
 async function cloudReady(r){
   if(r.companies&&r.companies.some(x=>!isS(x))){const mine=EXTV()?[]:coSaved();DELETED=r.deleted||[];splitRows(r.companies);
     // シートに取引先が（ほぼ）無いのに、この端末には残っている：端末の分をシートに書き戻す
-    if(!EXTV()&&DB.length<5){const back=mine.filter(p=>p&&p.id&&!String(p.id).includes(":")&&!DELETED.includes(p.id)&&!DB.some(x=>x.id===p.id));if(back.length>=5){DB=DB.concat(back);save();setTimeout(()=>toast(`シートに取引先が無かったので、この端末に残っていた${back.length}社を書き戻しました`),800)}}await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}ensureMember();restoreStack();if(sessionStorage.getItem("torihiki-openroute")){sessionStorage.removeItem("torihiki-openroute");openRouteMsg()}else render();return}
+    if(!EXTV()&&DB.length<5){const back=mine.filter(p=>p&&p.id&&!String(p.id).includes(":")&&!DELETED.includes(p.id)&&!DB.some(x=>x.id===p.id));if(back.length>=5){DB=DB.concat(back);save();setTimeout(()=>toast(`シートに取引先が無かったので、この端末に残っていた${back.length}社を書き戻しました`),800)}}await nameReady();try{localStorage.setItem("torihiki-deleted-v1",JSON.stringify(DELETED))}catch(e){}if(EXTV()){extPwa();healSub()}ensureMember();restoreStack();if(sessionStorage.getItem("torihiki-openroute")){sessionStorage.removeItem("torihiki-openroute");openRouteMsg()}else render();return}
   // The sheet is still empty: the admin loads the first data file once.
   $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータがまだありません</b><p class="note">最初の1回だけ、取引先のデータファイル（seed-data.json）を取り込んでください。取り込むと全員のアプリに表示されます。</p><input type="file" id="seedFile" accept=".json,application/json"><p class="note" id="seedMsg"></p></div>`;
   $("#seedFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -1537,12 +1549,17 @@ async function cloudReady(r){
       try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}setTimeout(render,600)}
     catch(err){$("#seedMsg").textContent="読み込めませんでした："+err.message}};
 }
+// 専用リンクの方：ホーム画面に追加したアプリからも同じ専用シートが開くように、アドレスと追加用の設定（manifest）にリンクの番号を残す
+function extPwa(){try{const u=extLink({sid:Cloud.extSid}),base=location.origin+location.pathname;history.replaceState(null,"",u);
+  const m={name:"東洋ビジネス 内職",short_name:"東洋ビジネス",lang:"ja",id:u,start_url:u,scope:base,display:"standalone",background_color:"#ffffff",theme_color:"#e2d6f3",icons:[192,512].map(n=>({src:new URL(`icons/logo-${n}.png`,base).href,sizes:`${n}x${n}`,type:"image/png"}))};
+  document.querySelector('link[rel="manifest"]').href="data:application/manifest+json,"+encodeURIComponent(JSON.stringify(m))}catch(e){console.error(e)}}
 function cloudFail(e){
   console.error(e);
-  $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータを読めませんでした。</b><p class="note">退職などでアカウントが止まっている場合や、電波が届かない場合に出ます。続くときは管理者に連絡してください。</p><p class="note" style="word-break:break-all">${esc(String(e.message||e)).slice(0,300)}</p><button class="btn" onclick="location.reload()">もう一度</button></div>`;
+  $("#view").innerHTML=`<div class="card" style="margin:24px 0"><b>会社のデータを読めませんでした。</b><p class="note">退職などでアカウントが止まっている場合や、電波が届かない場合に出ます。続くときは管理者に連絡してください。</p><p class="note" style="word-break:break-all">${esc(String(e.message||e)).slice(0,300)}</p><button class="btn" onclick="location.reload()">もう一度</button>${/見る権限がありません/.test(e.message||"")?`<label>内職の方・施設の方：受け取った専用リンクを貼り付けてください<input id="extPaste" autocomplete="off" placeholder="https://…?ext=…"></label><button class="btn primary" id="extGo">この専用リンクで開く</button>`:""}</div>`;
+  if($("#extGo"))$("#extGo").onclick=()=>{const m=$("#extPaste").value.match(/[?&]ext=([\w-]{20,})/);if(!m){toast("専用リンクを確かめてください");return}Cloud.setExt(m[1]);location.reload()};
 }
 function loginCard(){
-  $("#view").innerHTML=`<div class="card" style="margin:24px 0;text-align:center"><b>Googleアカウントでログイン</b><p class="note">取引先の情報は社内だけで共有しています。</p><button class="btn" id="glogin">Googleでログイン</button><p class="note" id="gmsg"></p></div>`;
+  $("#view").innerHTML=`<div class="card" style="margin:24px 0;text-align:center"><b>Googleアカウントでログイン</b><p class="note">${Cloud.extAsk?"東洋ビジネスに伝えたGmailでログインしてください。確認画面では、チェックをすべて入れて「続行」を押してください。":"取引先の情報は社内だけで共有しています。"}</p><button class="btn" id="glogin">Googleでログイン</button><p class="note" id="gmsg"></p></div>`;
   $("#glogin").onclick=()=>{$("#gmsg").textContent="確認しています…";Cloud.loginAndLoad().then(cloudReady).catch(e=>{if(/ログイン/.test(e.message||""))$("#gmsg").textContent=e.message;else cloudFail(e)})};
 }
 // Shown when the hourly Google login ran out while the app was open: one tap sends the unsaved edits.
@@ -1558,11 +1575,11 @@ function reloginBar(){
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!(window.Cloud&&Cloud.enabled))return;
   if(!editing()&&Cloud.renewIfNeeded())return; // the 1-hour Google login is (nearly) used up: renew it now, no tap needed
   if(!Cloud.signedIn)return;
-  Cloud.pull().then(ok=>{const v=(stack[stack.length-1]||{}).view;if(ok&&["home","today","list","partner","cal","work","talk","chat"].includes(v))render()}).catch(()=>{})});
+  Cloud.pull(HW.chatSid()).then(ok=>{const v=(stack[stack.length-1]||{}).view;if(ok&&["home","today","list","partner","cal","work","talk","chat","hw","hwjob","hchat","hhome"].includes(v))render()}).catch(()=>{})});
 // 連絡の画面を開いている間は、15秒ごとに新しい連絡を読む（入力中の文字はそのまま）
-setInterval(()=>{const v=(stack[stack.length-1]||{}).view;if(document.visibilityState!=="visible"||!["talk","chat"].includes(v)||!(window.Cloud&&Cloud.enabled&&Cloud.signedIn))return;
-  const sig=()=>JSON.stringify(MISC.filter(x=>isDm(x)||String(x.id).startsWith("dmr:")).map(x=>[x.id,x.seen||0])),before=sig();
-  Cloud.pull().then(ok=>{if(!ok||sig()===before||(stack[stack.length-1]||{}).view!==v)return;const typing=document.activeElement&&document.activeElement.id==="chatt";render();if(typing&&$("#chatt")){$("#chatt").focus()}}).catch(()=>{})},15000);
+setInterval(()=>{const v=(stack[stack.length-1]||{}).view;if(document.visibilityState!=="visible"||!["talk","chat","hw","hwjob","hchat","hhome"].includes(v)||!(window.Cloud&&Cloud.enabled&&Cloud.signedIn))return;
+  const sig=()=>JSON.stringify(MISC.filter(x=>/^(dm|dmr|hm|ha|hr|bo):/.test(String(x.id))||(EXTV()&&isNj(x))).map(x=>[x.id,x.seen||x.js||x.a||x.st||0,x.at,x.jobAt])),before=sig();
+  Cloud.pull(HW.chatSid()).then(ok=>{if(!ok||sig()===before||(stack[stack.length-1]||{}).view!==v)return;const typing=document.activeElement&&document.activeElement.id==="chatt";render();if(typing&&$("#chatt")){$("#chatt").focus()}}).catch(()=>{})},15000);
 function boot(){
   if(location.hash==="#route"){try{sessionStorage.setItem("torihiki-openroute","1")}catch(e){}history.replaceState(null,"",location.pathname+location.search)} // お知らせから開いた: ログインの後で届いた周回を開く
   if(!(window.Cloud&&Cloud.enabled)){render();return}
@@ -1583,7 +1600,7 @@ async function checkVersion(manual){
   try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});const j=await r.json();
     if(!j.v||j.v===APP_VER){if(manual)toast(`最新の版（${APP_VER}）です`);return}
     const v=(stack[stack.length-1]||{}).view;const tries=+(sessionStorage.getItem("torihiki-upd-"+j.v)||0);
-    if(!manual&&(["edit","sedit","spot","naiedit","naifax","order"].includes(v)||tries>=2)){showUpd(j.v);return}
+    if(!manual&&(["edit","sedit","spot","naiedit","naifax","order","hwnew"].includes(v)||tries>=2)){showUpd(j.v);return}
     sessionStorage.setItem("torihiki-upd-"+j.v,tries+1);await hardReload()}catch(e){if(manual)toast("確かめられませんでした（電波を確認してください）")}}
 async function hardReload(){toast("新しい版に更新しています…");
   try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}
