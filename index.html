@@ -455,6 +455,11 @@ const njOrdChip=x=>{const o=njOrd(x);return o?`<span class="chip njord">📋 ${e
 // つないだ案件に作業伝票があれば「伝票を送る」（見せない欄を空白にした内職用。orders.js の slipSend）
 const njSlipBtn=(x,cls)=>{const o=njOrd(x);return o&&o.slipGrid&&!EXTV()?`<button type="button" class="${cls}" data-njslip="${esc(o.id)}">📄 伝票を送る</button>`:""};
 const njSync=(x,old)=>{if(EXTV())return;try{ORD.njSync(x,old)}catch(e){console.error(e)}};
+// 完了した内職の確認用：だれがいつ更新したか・受け渡しの合計
+const njFinInfo=x=>{const s=k=>njMv(x,k).reduce((n,m)=>n+njNum(m.q),0),d=x.upd?new Date(x.upd):null;
+  return `<div class="note">${[d?`最後の更新 ${d.getMonth()+1}/${d.getDate()}${x.updBy?" "+esc(x.updBy):""}`:"",...NJ_KS.filter(k=>njMv(x,k).length).map(k=>`${njKn(x.place,k)} 計${n3(s(k))}枚${njTot(x)&&njLeft(x,k)>0?`（残り ${n3(njLeft(x,k))}枚）`:""}`)].filter(Boolean).join("　")}</div>`};
+// 内職を消す。完了したものは、つないだ案件の「戻り・完了の記録」を残す（完了前なら案件側の記録も外す）
+const njRemove=x=>{if(x.ord&&x.st!==NJ_ST[2])njSync(Object.assign({},x,{gone:true}));MISC=MISC.filter(y=>y.id!==x.id);markDeleted(x.id);save()};
 const njIn=x=>x.inDate?`${+x.inDate.slice(5,7)}/${+x.inDate.slice(8,10)}`:"済";
 const njPid=pl=>{const p=DB.find(p=>normQ(p.name).includes(normQ(pl)))||DB.find(p=>normQ(p.name).includes(normQ(NJ_SHORT[pl]||pl)));return p&&p.id};
 // 引取に行く: put the place in 今日の周回 with "品名 数量" under 持って帰る
@@ -906,7 +911,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v107";
+const APP_VER="v108";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1333,7 +1338,8 @@ const VIEWS={
         ${x.work?`<div class="njwork">${esc(x.work)}</div>`:""}
         <div class="njmeta">${njIn(x)?`<span>持ち込み <b>${esc(njIn(x))}</b></span>`:""}${[x.due1,x.due2,x.due3].filter(Boolean).map((d,k)=>`<span>納期${k+1} <b>${esc(d)}</b></span>`).join("")}</div>
         ${x.note?`<div class="note">備考：${esc(x.note)}</div>`:""}
-        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()&&!njIsHome(x.place)?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
+        ${x.st===NJ_ST[2]?njFinInfo(x):""}
+        <div class="btns">${x.st===NJ_ST[2]&&!EXTV()?`<button class="btn primary" data-njrm="${x.id}">✓ 確認したので削除</button>`:""}${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()&&!njIsHome(x.place)?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
     return {title:"内職進捗スケジュール",html:`
       ${EXTV()?`<div class="card"><strong>${esc(Cloud.extPlace)} さま</strong><span class="note">株式会社東洋ビジネスからお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めてください。</span></div>`
       :`<div class="note">${esc([...NJ_PLACES.filter(p=>!njIsHome(p)),HW.GROUP].join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。<br>担当：刑務所・拘置所は藤本さん・広実さん、一般内職は西さん</div>
@@ -1344,7 +1350,7 @@ const VIEWS={
       ${board?njBoard(all,open):!open.length?`<div class="card"><span class="note">進行中の内職はありません。</span></div>`:NJ.mode!=="カード"?`<div class="njtw"><table class="njt"><thead><tr><th>状態</th><th>依頼先</th><th>品名</th><th>数量</th><th>持ち込み</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>備考</th></tr></thead><tbody>${open.map(x=>{const i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1],w=njWarn(x);
         return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}${njSlipBtn(x,"mini")}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
       <span class="note">行を押すと直せます。「→」ボタンで状態を次に進めます。${EXTV()?"":"📋 は案件・進捗とつながっている内職です。"}スマホでは表を横に動かせます。</span>`:open.map(card).join("")}
-      ${fin.length?`<details class="card"><summary><strong>完了（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
+      ${fin.length?`<details class="card" id="njfin"${NJ.fin?" open":""}><summary><strong>完了（${fin.length}件）</strong>${EXTV()?"":'<span class="note">　押して確認・削除</span>'}</summary>${fin.map(card).join("")}</details>`:""}
       ${EXTV()?"":`<details class="card"><summary class="note">Excelの内容を取り込む（最初だけ）</summary>
         <span class="note">Claudeが作った取り込みファイル（.json）を選びます。同じものは二重に入りません。</span>
         <input type="file" id="njimp" accept=".json,application/json"></details>`}`,
@@ -1356,7 +1362,12 @@ const VIEWS={
             for(const x of arr){const id=x.id&&String(x.id).startsWith("nj:")?x.id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
               if(MISC.some(y=>y.id===id)||DELETED.includes(id))continue;MISC.push(Object.assign({st:NJ_ST[0],at:Date.now()},x,{id,name:"内職："+x.item,stv2:1}));n++}
             save();render();toast(`${n}件を取り込みました`)}catch(err){toast("取り込めませんでした："+err.message)}};
+        if($("#njfin"))$("#njfin").ontoggle=e=>{NJ.fin=e.target.open};
         $("#view").onclick=e=>{
+          const dn=e.target.closest("[data-njrm]");if(dn){const x=MISC.find(y=>y.id===dn.dataset.njrm);if(!x){render();return}
+            if(!dn.dataset.ok){dn.dataset.ok="1";dn.textContent="もう一度押すと削除します";setTimeout(()=>{if(dn.isConnected){delete dn.dataset.ok;dn.textContent="✓ 確認したので削除"}},5000);return}
+            if(x.st!==NJ_ST[2]){render();toast("状態が「完了」ではなくなったので、削除しませんでした");return}
+            njRemove(x);render();toast(`削除しました${x.ord?"（案件の完了の記録は残ります）":""}`);return}
           const sb=e.target.closest("[data-njslip]");if(sb){e.stopPropagation();ORD.slipSend(sb.dataset.njslip);return}
           const tl=e.target.closest("[data-pl]");if(tl){NJ.place=tl.dataset.pl;render();return}
           const mv=e.target.closest("[data-mv]");if(mv){const [i,k,m]=mv.dataset.mv.split("|");njMove(i,k,m);return}
@@ -1417,7 +1428,7 @@ const VIEWS={
           njSync(row,oldOrd);
           NJ.place=NJ.place==="すべて"?"すべて":NJ.mode!=="引納"&&njIsHome(x.place)?HW.GROUP:x.place;save();if(fromHw)HW.asked(arg,row);back();toast("保存しました")};
         if($("#ndel"))$("#ndel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
-          if(ex.ord)njSync(Object.assign({},ex,{gone:true}));MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
+          njRemove(MISC.find(y=>y.id===ex.id)||ex);back();toast("消しました")};
       }};
   },
   // 作業伝票を選んで内職先に送る（見せない欄は空白）
