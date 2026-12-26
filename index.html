@@ -327,6 +327,8 @@ function njScore(a,b){a=njKey(a);b=njKey(b);if(!a||!b)return 0;if(a.includes(b)|
   let best=0;for(let i=0;i+best<a.length;i++){let j=i+best+1;while(j<=a.length&&b.includes(a.slice(i,j))){best=j-i;j++}}return best}
 const njOrd=x=>x&&x.ord?MISC.find(o=>o.id===x.ord):null;
 const njOrdChip=x=>{const o=njOrd(x);return o?`<span class="chip njord">📋 ${esc(o.name||"（物件名なし）")}</span>`:""};
+// つないだ案件に作業伝票があれば「伝票を送る」（見せない欄を空白にした内職用。orders.js の slipSend）
+const njSlipBtn=(x,cls)=>{const o=njOrd(x);return o&&o.slipGrid&&!EXTV()?`<button type="button" class="${cls}" data-njslip="${esc(o.id)}">📄 伝票を送る</button>`:""};
 const njSync=(x,old)=>{if(EXTV())return;try{ORD.njSync(x,old)}catch(e){console.error(e)}};
 const njIn=x=>x.inDate?`${+x.inDate.slice(5,7)}/${+x.inDate.slice(8,10)}`:"済";
 const njPid=pl=>{const p=DB.find(p=>normQ(p.name).includes(normQ(pl)))||DB.find(p=>normQ(p.name).includes(normQ(NJ_SHORT[pl]||pl)));return p&&p.id};
@@ -774,7 +776,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v99";
+const APP_VER="v100";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1197,16 +1199,16 @@ const VIEWS={
         ${x.work?`<div class="njwork">${esc(x.work)}</div>`:""}
         <div class="njmeta">${njIn(x)?`<span>持ち込み <b>${esc(njIn(x))}</b></span>`:""}${[x.due1,x.due2,x.due3].filter(Boolean).map((d,k)=>`<span>納期${k+1} <b>${esc(d)}</b></span>`).join("")}</div>
         ${x.note?`<div class="note">備考：${esc(x.note)}</div>`:""}
-        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
+        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
     return {title:"内職進捗スケジュール",html:`
       ${EXTV()?`<div class="card"><strong>${esc(Cloud.extPlace)} さま</strong><span class="note">株式会社東洋ビジネスからお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めてください。</span></div>`
       :`<div class="note">${esc(NJ_PLACES.join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。</div>
       <div class="seg" id="njpl">${["すべて",...NJ_PLACES].map(k=>`<button type="button" aria-pressed="${pl===k}" data-k="${k}">${k==="すべて"?k:esc(NJ_SHORT[k]||k)}</button>`).join("")}</div>`}
       <div class="njsum">${NJ_ST.map((s,k)=>`<div class="s${k}"><b>${s===NJ_ST[2]?fin.length:cnt(s)}</b><span>${s}</span></div>`).join("")}</div>
-      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ ${EXTV()?"内職を入れる":"新しく依頼する"}</button>${EXTV()?"":`<button class="btn" data-go="naifax" data-arg="${NJ_BASE.includes(pl)?pl:"まとめて"}">🖨 FAX用紙（加工予定表）</button>`}</div>
+      <div class="btns"><button class="btn primary" data-go="naiedit" data-arg="${pl==="すべて"?"":"pl:"+pl}">＋ ${EXTV()?"内職を入れる":"新しく依頼する"}</button>${EXTV()?"":`<button class="btn" data-go="naislip">📄 作業伝票を選んで送る</button><button class="btn" data-go="naifax" data-arg="${NJ_BASE.includes(pl)?pl:"まとめて"}">🖨 FAX用紙（加工予定表）</button>`}</div>
       <div class="seg" id="njmode"><span class="note" style="align-self:center">表示：</span>${["表","カード"].map(k=>`<button type="button" aria-pressed="${NJ.mode===k}" data-k="${k}">${k==="表"?"一覧表（Excelのように）":"カード"}</button>`).join("")}</div>
       ${!open.length?`<div class="card"><span class="note">進行中の内職はありません。</span></div>`:NJ.mode==="表"?`<div class="njtw"><table class="njt"><thead><tr><th>状態</th><th>依頼先</th><th>品名</th><th>数量</th><th>持ち込み</th><th>加工内容</th><th>納期１</th><th>納期２</th><th>納期３</th><th>備考</th></tr></thead><tbody>${open.map(x=>{const i=NJ_ST.indexOf(x.st),nx=NJ_ST[i+1],w=njWarn(x);
-        return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
+        return `<tr class="${w}" data-go="naiedit" data-arg="${x.id}"><td><span class="chip njst s${Math.max(0,i)}">${esc(x.st||NJ_ST[0])}</span>${nx?`<button class="mini" data-njnext="${x.id}">→${esc(nx)}</button>`:""}</td><td>${esc(NJ_SHORT[x.place]||x.place)}</td><td class="nm">${esc(x.item)}${njOrdChip(x)?"<br>"+njOrdChip(x):""}${njSlipBtn(x,"mini")}</td><td>${esc(x.qty)}</td><td>${esc(njIn(x))}</td><td class="wk">${esc(x.work)}</td><td>${esc(x.due1)}${w==="late"?'<br><span class="chip njlate">納期すぎ</span>':w==="soon"?'<br><span class="chip njsoon">まぢか</span>':""}</td><td>${esc(x.due2)}</td><td>${esc(x.due3)}</td><td>${esc(x.note)}</td></tr>`}).join("")}</tbody></table></div>
       <span class="note">行を押すと直せます。「→」ボタンで状態を次に進めます。${EXTV()?"":"📋 は案件・進捗とつながっている内職です。"}スマホでは表を横に動かせます。</span>`:open.map(card).join("")}
       ${fin.length?`<details class="card"><summary><strong>完了（${fin.length}件）</strong></summary>${fin.map(card).join("")}</details>`:""}
       ${EXTV()?"":`<details class="card"><summary><strong>🔒 外部の施設（B型など）に内職だけ見せる</strong></summary>
@@ -1231,6 +1233,7 @@ const VIEWS={
               if(MISC.some(y=>y.id===id)||DELETED.includes(id))continue;MISC.push(Object.assign({st:NJ_ST[0],at:Date.now()},x,{id,name:"内職："+x.item,stv2:1}));n++}
             save();render();toast(`${n}件を取り込みました`)}catch(err){toast("取り込めませんでした："+err.message)}};
         $("#view").onclick=e=>{
+          const sb=e.target.closest("[data-njslip]");if(sb){e.stopPropagation();ORD.slipSend(sb.dataset.njslip);return}
           const nb=e.target.closest("[data-njnext]");if(nb){e.stopPropagation();const x=MISC.find(y=>y.id===nb.dataset.njnext);if(!x)return;const i=NJ_ST.indexOf(x.st);x.st=NJ_ST[Math.min(NJ_ST.length-1,i+1)];
             x.upd=Date.now();x.updBy=Cloud.user||"";njSync(x);save();render();toast(`「${x.st}」にしました${x.ord?"（案件にも反映）":""}`);return}
           const rb=e.target.closest("[data-njroute]");if(rb){const x=MISC.find(y=>y.id===rb.dataset.njroute);if(x&&njToRoute(x)){toast(`周回に入れました（持って帰る：${x.item}）`);go("route")}return}
@@ -1250,16 +1253,17 @@ const VIEWS={
       <form class="card" id="nf">
         ${EXTV()?"":`<strong>依頼先</strong>`}
         <div class="seg" id="n-place" ${EXTV()?"hidden":""}>${NJ_PLACES.map(k=>`<button type="button" aria-pressed="${x.place===k}" data-k="${k}">${k}</button>`).join("")}</div>
+        <div ${EXTV()?"hidden":""}><strong>作業伝票（案件）を選ぶ</strong>
+        <select id="n-ord"><option value="">選ばない</option>${ordOpen.map(o=>`<option value="${esc(o.id)}" ${x.ord===o.id?"selected":""}>${o.slipGrid?"📄 ":""}${esc(ordName(o))}</option>`).join("")}</select>
+        <div class="sugg" id="n-ordsug"></div>
+        <button class="btn" type="button" id="n-slip" style="display:block;width:100%;margin:6px 0" hidden>📄 内職用の作業伝票を見る・送る</button>
+        <span class="note">📄 は作業伝票が入っている案件です。選ぶと空いている品名・数量・加工内容が入り、案件の「内職加工」にも依頼先と状態が反映されます。</span></div>
         ${fi("item","品名","例：厳島神社 手提げ")}
         <div class="row"><div class="grow">${fi("qty","数量","例：500枚")}</div><div class="grow">${fi("inDate","持ち込み日","","date")}</div></div>
         ${fi("work","加工内容","例：2枚貼り（A・Bあり）・口・底・穴・紐")}
         <div class="row"><div class="grow">${fi("due1","納期１","例：12/21 完")}</div><div class="grow">${fi("due2","納期２")}</div><div class="grow">${fi("due3","納期３")}</div></div>
         <span class="note">納期は「12/21 完」「随時でき次第 出荷」など、${EXTV()?"自由に書いてください":"FAXに書く通りでOKです"}。日付を書くと近づいたら色が変わります。</span>
         ${fi("note","備考（任意）")}
-        <div ${EXTV()?"hidden":""}><strong>案件・進捗とつなぐ</strong>
-        <select id="n-ord"><option value="">つながない</option>${ordOpen.map(o=>`<option value="${esc(o.id)}" ${x.ord===o.id?"selected":""}>${esc(ordName(o))}</option>`).join("")}</select>
-        <div class="sugg" id="n-ordsug"></div>
-        <span class="note">つなぐと、案件の「内職加工」に依頼先（刑務所・拘置所）と状態が入り、「完了」にすると戻りの記録に数量が入ります。</span></div>
         <strong>状態</strong>
         <div class="seg" id="n-st" style="flex-wrap:wrap">${NJ_ST.map(k=>`<button type="button" aria-pressed="${(x.st||NJ_ST[0])===k}" data-k="${k}">${k}</button>`).join("")}</div>
         <button class="btn primary xl" type="submit">保存</button>
@@ -1270,8 +1274,11 @@ const VIEWS={
         segPick("#n-place","place");segPick("#n-st","st");
         const sug=()=>{const box=$("#n-ordsug"),sel=$("#n-ord").value,it=$("#n-item").value;const c=it?ordOpen.map(o=>({o,s:njScore(it,o.name)})).filter(z=>z.s>=3&&z.o.id!==sel).sort((a,b)=>b.s-a.s).slice(0,3):[];
           box.innerHTML=c.length?`<span class="lbl">${sel?"ほかの候補":"この案件かも"}：</span>`+c.map(z=>`<button type="button" data-ordpick="${esc(z.o.id)}">📋 ${esc(ordName(z.o))}</button>`).join(""):""};
-        sug();$("#n-item").addEventListener("input",sug);$("#n-ord").onchange=sug;
-        $("#n-ordsug").onclick=e=>{const b=e.target.closest("[data-ordpick]");if(!b)return;$("#n-ord").value=b.dataset.ordpick;sug()};
+        const fillOrd=()=>{const o=ordOpen.find(z=>z.id===$("#n-ord").value);$("#n-slip").hidden=!(o&&o.slipGrid);return o};
+        const picked=()=>{const o=fillOrd();if(o){const m=(o.materials||[]).find(m=>m.item==="内職加工")||{},n=String(m.qty||o.qty||"").replace(/[^\d０-９,]/g,"");
+          for(const [k,v] of [["item",o.name],["qty",n?n+"枚":""],["work",m.spec]])if(v&&!$("#n-"+k).value.trim())$("#n-"+k).value=v}sug()};
+        sug();fillOrd();$("#n-item").addEventListener("input",sug);$("#n-ord").onchange=picked;$("#n-slip").onclick=()=>ORD.slipSend($("#n-ord").value);
+        $("#n-ordsug").onclick=e=>{const b=e.target.closest("[data-ordpick]");if(!b)return;$("#n-ord").value=b.dataset.ordpick;picked()};
         $("#nf").onsubmit=e=>{e.preventDefault();const v={};for(const k of ["item","qty","inDate","work","due1","due2","due3","note"])v[k]=$("#n-"+k).value.trim();
           if(!v.item){toast("品名を入れてください");return}
           const live=ex&&MISC.find(y=>y.id===ex.id);const row=live||ex||{id:"nj:"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),by:Cloud.user||""};
@@ -1281,6 +1288,20 @@ const VIEWS={
         if($("#ndel"))$("#ndel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="消しますか？もう一度押すと消えます";return}
           if(ex.ord)njSync(Object.assign({},ex,{gone:true}));MISC=MISC.filter(y=>y.id!==ex.id);markDeleted(ex.id);save();back();toast("消しました")};
       }};
+  },
+  // 作業伝票を選んで内職先に送る（見せない欄は空白）
+  naislip(){
+    const list=MISC.filter(o=>String(o.id).startsWith("ord:")&&o.slipGrid),nj=njOpen(),linked=o=>nj.filter(x=>x.ord===o.id);
+    const row=o=>{const l=linked(o);return `<div class="card njsl" data-q="${esc(njKey(`${o.name||""}${o.customer||""}`))}"><strong>${esc(o.name||"（物件名なし）")}</strong><span class="note">${esc([o.customer,o.qty&&o.qty+(/\d$/.test(o.qty)?"枚":""),o.due&&"納期 "+(+o.due.slice(5,7))+"/"+(+o.due.slice(8,10))].filter(Boolean).join("・"))}</span>
+      ${l.length?`<div class="row">${l.map(x=>`<span class="chip njpl">${esc(NJ_SHORT[x.place]||x.place)}</span>`).join("")}</div>`:""}
+      <div class="btns"><button class="btn primary" type="button" data-njslip="${esc(o.id)}">📄 この伝票を送る</button>${l.length?"":`<button class="btn" type="button" data-go="naiedit" data-arg="${esc(o.id)}">🧰 内職を依頼する</button>`}</div></div>`};
+    const act=list.filter(o=>!ORD.isDone(o)).sort((a,b)=>(linked(b).length>0)-(linked(a).length>0)||(a.due||"9").localeCompare(b.due||"9")),fin=list.filter(o=>ORD.isDone(o));
+    return {title:"作業伝票を選んで送る",html:`<div class="note">案件・進捗に入れた作業伝票を選びます。得意先・単価・送り先・荷主など、内職先に見せない欄は自動で空白になります。</div>
+      <input id="njslq" type="search" placeholder="品名・得意先でさがす">
+      ${act.map(row).join("")||'<div class="card"><span class="note">作業伝票が入っている進行中の案件はありません。「案件・進捗」に作業伝票（Excel）を入れると、ここに出ます。</span></div>'}
+      ${fin.length?`<details class="card"><summary>完了した案件の伝票（${fin.length}件）</summary>${fin.map(row).join("")}</details>`:""}`,
+      after(){$("#njslq").oninput=e=>{const k=njKey(e.target.value);document.querySelectorAll(".njsl").forEach(c=>c.hidden=!c.dataset.q.includes(k));const dt=$("#view details");if(dt&&k)dt.open=true};
+        $("#view").onclick=e=>{const b=e.target.closest("[data-njslip]");if(b)ORD.slipSend(b.dataset.njslip)}}};
   },
   naifax(arg){
     if(arg&&(NJ_BASE.includes(arg)||arg==="まとめて"))NJ.fax=arg;const pl=NJ.fax,both=pl==="まとめて";
