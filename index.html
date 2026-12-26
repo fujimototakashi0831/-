@@ -228,10 +228,10 @@ details .njitem{margin-top:8px}
 .njt td:first-child{white-space:nowrap}.njt td:first-child .mini{display:block;margin-top:4px}.njt .nm{font-weight:700;min-width:120px}.njt .wk{min-width:150px}
 .njt tr.late td:first-child{box-shadow:inset 4px 0 #c0392b}.njt tr.soon td:first-child{box-shadow:inset 4px 0 var(--warn)}
 /* 引取・納品表：オレンジ＝引取、緑＝納品（藤本さんの管理表と同じ色分け） */
-.pvtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}.pvtile{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:0}
+.pvtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.pvtile{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:0}
 .pvtile[aria-pressed="true"]{outline:3px solid var(--navy);outline-offset:-1px}.pvtile.none{opacity:.65}.pvtile b{font-size:14px;overflow-wrap:anywhere}.pvn{font-size:22px;font-weight:800;line-height:1.1}.pvn small{font-size:12px;font-weight:600}.pvl{font-size:13px;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .pvl i{font-style:normal;font-size:12px}.pvl i.pk{color:var(--c-gai)}.pvl i.dl{color:var(--c-shi)}.pvtile .chip{align-self:flex-start}
-.pvsec{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}.pvh{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--head)}.pvh strong{font-size:16px}.pvnone{padding:12px;color:var(--muted);font-size:14px}
+.pvsec{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}.pvh{flex-wrap:wrap;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--head)}.pvh strong{font-size:16px}.pvnone{padding:12px;color:var(--muted);font-size:14px}
 .pvtw{overflow-x:auto}.pvt{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;font-size:13px;font-variant-numeric:tabular-nums}.pvt th,.pvt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:center}
 .pvt thead th{padding:6px 4px;font-size:12px;white-space:nowrap}.pvt thead .pk{background:var(--c-gai);color:var(--surface)}.pvt thead .dl{background:var(--c-shi);color:var(--surface)}
 .pvt td{height:62px}.pvt thead th{width:66px}.pvt thead th.lf{width:88px}.pvt .pvi{display:block}.pvt td.pk{background:var(--c-gai-bg)}.pvt td.dl{background:var(--c-shi-bg)}.pvt tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;width:270px;min-width:200px;padding:6px 8px;box-sizing:border-box;font-weight:400}
@@ -239,9 +239,9 @@ details .njitem{margin-top:8px}
 .pvt tr.late>th:first-child{box-shadow:inset 4px 0 #c0392b}.pvt tr.soon>th:first-child{box-shadow:inset 4px 0 var(--warn)}
 .pvi{font:inherit;font-weight:800;font-size:15px;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;overflow-wrap:anywhere}.pvi:hover{text-decoration:underline}.pvq{display:inline-block;background:var(--kraft-soft);border-radius:4px;padding:1px 8px;font-weight:700;margin:3px 0}.pvs{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
 .mv{font:inherit;color:inherit;background:none;border:0;cursor:pointer;width:100%;height:100%;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.mv span{font-size:12px}.mv b{font-size:15px}.mv:hover{background:rgba(128,128,128,.14)}.mv.add{color:var(--muted);font-size:18px}
-.pvc{display:none}.pvg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pvg>div{border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center}.pvg .pk{background:var(--c-gai-bg)}.pvg .dl{background:var(--c-shi-bg)}.pvg>div>b{font-size:24px}.pvg>div>span{font-size:12px}
-.pvg .mv{height:auto;flex-direction:row;border-top:1px solid var(--line)}.pvg .mv.add{font-size:14px;font-weight:700;color:var(--ink)}
-@media(max-width:700px){.pvtw{display:none}.pvc{display:grid;gap:8px;padding:8px}.pvtiles{grid-template-columns:repeat(2,1fr)}}
+.pvc{display:none}.pvg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.pvg>div{border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center}.pvg .pk{background:var(--c-gai-bg)}.pvg .dl{background:var(--c-shi-bg)}.pvg>div>b{font-size:24px}.pvg>div>span{font-size:12px}
+.pvg .mv{height:auto;flex-direction:row;border-top:1px solid var(--line)}.pvg .mv.add{font-size:13px;padding:0 2px;font-weight:700;color:var(--ink)}
+@media(max-width:700px){.pvtw{display:none}.pvc{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px}.pvtiles{grid-template-columns:repeat(2,1fr)}}
 .njdlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;width:min(92vw,380px)}.njdlg::backdrop{background:rgba(0,0,0,.4)}.njdlg{box-sizing:border-box}.njdf{display:grid;gap:12px}.njdf input,.njdf>.btn{width:100%;box-sizing:border-box}.mvk{font-weight:700;padding:6px 10px;border-radius:8px}.mvk.pk{background:var(--c-gai-bg);color:var(--c-gai)}.mvk.dl{background:var(--c-shi-bg);color:var(--c-shi)}.mverr{color:#c0392b;font-weight:700}.mverr:empty{display:none}
 .faxsheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto}
 .fxhead{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
@@ -338,8 +338,12 @@ function njSlots(){if(EXTV())return [];const ppl=HW.people().map(x=>x.place),l=[
   const used=z=>z.named||MISC.some(y=>isNj(y)&&y.place===z.name);let free=NJ_SLOTS-ppl.length-l.filter(used).length;return l.filter(z=>used(z)||free-->0)}
 const njSlotOf=pl=>njSlots().find(z=>z.name===pl);
 const njIsHome=pl=>HW.isHome(pl)||!!njSlotOf(pl);
-// 引取・納品の記録（藤本さんの「引取・納品管理表」と同じ）：nj 行の moves=[{i,k:"引取"/"納品",d,q,by}]。残り＝枚数−合計
-const njMv=(x,k)=>(x.moves||[]).filter(m=>m.k===k).sort((a,b)=>(a.d||"").localeCompare(b.d||""));
+// 受け渡しの記録（藤本さんの「引取・納品管理表」と同じ形）：nj 行の moves=[{i,k:"out"/"in",d,q,by}]。残り＝枚数−合計
+//   out＝材料が内職先へ渡る、in＝できあがりが会社へ戻る。呼び方は依頼先で違う（藤本さん）：
+//   刑務所・拘置所＝自社のトラック便で「持ち込み」「引き取り」／一般内職＝先方が「引取」に来て、終わったら「納品」してくれる
+const NJ_KS=["out","in"],njKn=(pl,k)=>njIsHome(pl)?{out:"引取",in:"納品"}[k]:{out:"持ち込み",in:"引き取り"}[k];
+const njMk=(x,m)=>m.k==="引取"?(njIsHome(x.place)?"out":"in"):m.k==="納品"?(njIsHome(x.place)?"in":"out"):m.k; // v103 で記録した分の読み替え
+const njMv=(x,k)=>(x.moves||[]).filter(m=>njMk(x,m)===k).sort((a,b)=>(a.d||"").localeCompare(b.d||""));
 const njNum=v=>ORD.numOf(String(v??"").normalize("NFKC")); // 「１，２００枚」のような全角も読む
 const njTot=x=>njNum(x.qty);
 const njLeft=(x,k)=>njTot(x)-njMv(x,k).reduce((n,m)=>n+(+m.q||0),0);
@@ -354,16 +358,16 @@ function njDue(x){const m=String(x.due1||"").match(/(\d{1,2})\s*[\/月]\s*(\d{1,
   if(d-now>200*864e5)d.setFullYear(d.getFullYear()-1);else if(now-d>160*864e5)d.setFullYear(d.getFullYear()+1);return ymd(d)}
 function njDlg(html){let d=document.getElementById("njDlg");if(d)d.remove();d=document.createElement("dialog");d.id="njDlg";d.className="njdlg";d.innerHTML=html;document.body.appendChild(d);d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-dx]"))d.close()});d.showModal();return d}
 // 引取・納品を1回分記録する（mid があれば直す）
-function njMove(id,k,mid){const x=MISC.find(y=>y.id===id);if(!x)return;const m=(x.moves||[]).find(y=>y.i===mid),left=njLeft(x,k)+(m?+m.q||0:0);
-  const d=njDlg(`<form class="njdf"><strong>${esc(x.item)}</strong><div class="mvk ${k==="引取"?"pk":"dl"}">${k}${m?"の記録を直す":"を記録する"}</div>
-    <label>${k}日<input type="date" id="mvD" value="${esc(m?m.d:ymd(new Date()))}" required></label>
+function njMove(id,k,mid){const x=MISC.find(y=>y.id===id);if(!x)return;const m=(x.moves||[]).find(y=>y.i===mid),left=njLeft(x,k)+(m?+m.q||0:0),kn=njKn(x.place,k);
+  const d=njDlg(`<form class="njdf"><strong>${esc(x.item)}</strong><div class="mvk ${k==="out"?"pk":"dl"}">${kn}${m?"の記録を直す":"を記録する"}</div>
+    <label>${kn}日<input type="date" id="mvD" value="${esc(m?m.d:ymd(new Date()))}" required></label>
     <label>数量（枚）<input id="mvQ" inputmode="numeric" autocomplete="off" value="${m?esc(m.q):njTot(x)&&left>0?left:""}"></label>
-    <span class="note">${njTot(x)?`枚数 ${n3(njTot(x))}枚・この記録の前の${k}残り ${n3(left)}枚`:"この内職は枚数が入っていないので、残りは計算されません。"}</span><div class="mverr" role="alert"></div>
+    <span class="note">${njTot(x)?`枚数 ${n3(njTot(x))}枚・この記録の前の${kn}残り ${n3(left)}枚`:"この内職は枚数が入っていないので、残りは計算されません。"}</span><div class="mverr" role="alert"></div>
     <button class="btn primary xl" type="submit">${m?"直す":"記録する"}</button><div class="btns">${m?'<button class="btn" type="button" id="mvX">この記録を消す</button>':""}<button class="btn" type="button" data-dx>やめる</button></div></form>`);
-  const done=(f,msg)=>{const r=MISC.find(y=>y.id===id);if(!r){d.close();toast("この内職は見つかりません");return}r.moves=(r.moves||[]).slice();f(r);r.upd=Date.now();r.updBy=Cloud.user||"";save();d.close();render();toast(njTot(r)&&njLeft(r,"引取")<=0&&njLeft(r,"納品")<=0?"引取も納品もすべて終わりました。「完了にする」で一覧から外せます":msg)};
+  const done=(f,msg)=>{const r=MISC.find(y=>y.id===id);if(!r){d.close();toast("この内職は見つかりません");return}r.moves=(r.moves||[]).slice();f(r);r.upd=Date.now();r.updBy=Cloud.user||"";save();d.close();render();toast(njTot(r)&&NJ_KS.every(z=>njLeft(r,z)<=0)?"受け渡しがすべて終わりました。「完了にする」で一覧から外せます":msg)};
   d.querySelector("form").onsubmit=e=>{e.preventDefault();const dt=d.querySelector("#mvD").value,q=njNum(d.querySelector("#mvQ").value);
     if(!dt||!q){d.querySelector(".mverr").textContent=dt?"数量を入れてください":"日付を入れてください";return}
-    done(r=>{const n={i:mid||Date.now().toString(36)+Math.random().toString(36).slice(2,5),k,d:dt,q,by:Cloud.user||""};const at=r.moves.findIndex(y=>y.i===mid);if(at<0)r.moves.push(n);else r.moves[at]=n},`${k} ${mdS(dt)}・${n3(q)}枚を記録しました`)};
+    done(r=>{const n={i:mid||Date.now().toString(36)+Math.random().toString(36).slice(2,5),k,d:dt,q,by:Cloud.user||""};const at=r.moves.findIndex(y=>y.i===mid);if(at<0)r.moves.push(n);else r.moves[at]=n},`${kn} ${mdS(dt)}・${n3(q)}枚を記録しました`)};
   const b=d.querySelector("#mvX");if(b)b.onclick=()=>{if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消えます";return}done(r=>{r.moves=r.moves.filter(y=>y.i!==mid)},"記録を消しました")}}
 // 一般内職の枠に名前を付ける・変える（その枠の内職と、つないだ案件の作業先の名前も変える）
 function njRename(n){const z=njSlots().find(y=>y.n===n);if(!z)return;
@@ -376,23 +380,24 @@ function njRename(n){const z=njSlots().find(y=>y.n===n);if(!z)return;
       if(NJ.place===old)NJ.place=nm;njPlacesNow();save()}d.close();render();toast("保存しました")}}
 // 引取・納品表：依頼先ごとに、品名・枚数・引取日/納品日・残り。PCは表、スマホは1件ずつの枠（CSSで切り替え）
 function njBoard(all,open){
-  const sum=(l,k)=>l.reduce((n,x)=>n+Math.max(0,njLeft(x,k)),0),sh=p=>esc(NJ_SHORT[p]||p),ks=["引取","納品"],cl={"引取":"pk","納品":"dl"};
+  const sum=(l,k)=>l.reduce((n,x)=>n+Math.max(0,njLeft(x,k)),0),sh=p=>esc(NJ_SHORT[p]||p),ks=NJ_KS,cl={out:"pk",in:"dl"};
   const act=all.filter(x=>x.st!==NJ_ST[2]),of=p=>act.filter(x=>x.place===p);
   const places=[...NJ_PLACES,...new Set(act.map(x=>x.place).filter(p=>!NJ_PLACES.includes(p)))];
-  const tile=p=>{const l=of(p),z=njSlotOf(p),late=l.filter(x=>njWarn(x)==="late").length;return `<button type="button" class="pvtile${l.length?"":" none"}" aria-pressed="${NJ.place===p}" data-pl="${esc(p)}"><b>${sh(p)}</b><span class="pvn">${l.length}<small>件</small></span>${l.length?`<span class="pvl"><i class="pk">引取残り</i>${n3(sum(l,"引取"))}</span><span class="pvl"><i class="dl">納品残り</i>${n3(sum(l,"納品"))}</span>`:`<span class="pvl">${z&&!z.named?"名前未定":"依頼なし"}</span>`}${late?`<span class="chip njlate">納期すぎ ${late}</span>`:""}</button>`};
+  const tile=p=>{const l=of(p),z=njSlotOf(p),late=l.filter(x=>njWarn(x)==="late").length;return `<button type="button" class="pvtile${l.length?"":" none"}" aria-pressed="${NJ.place===p}" data-pl="${esc(p)}"><b>${sh(p)}</b><span class="pvn">${l.length}<small>件</small></span>${l.length?`<span class="pvl"><i class="pk">${njKn(p,"out")}残り</i>${n3(sum(l,"out"))}</span><span class="pvl"><i class="dl">${njKn(p,"in")}残り</i>${n3(sum(l,"in"))}</span>`:`<span class="pvl">${z&&!z.named?"名前未定":"依頼なし"}</span>`}${late?`<span class="chip njlate">納期すぎ ${late}</span>`:""}</button>`};
   let P=4;const cols=l=>Math.max(4,...l.map(x=>Math.max(...ks.map(k=>njMv(x,k).length))+1));
   const left=(x,k)=>{if(!njTot(x))return '<span class="note">—</span>';const n=njLeft(x,k);return n>0?`<b>${n3(n)}</b>`:n===0?'<b class="ok">0<small> 済</small></b>':`<b class="ov">${n3(-n)}<small> 多い</small></b>`};
   const st=x=>`<span class="chip njst s${Math.max(0,NJ_ST.indexOf(x.st))}">${esc(x.st)}</span>${njWarn(x)==="late"?'<span class="chip njlate">納期すぎ</span>':njWarn(x)==="soon"?'<span class="chip njsoon">納期まぢか</span>':""}`;
   const fin=x=>njTot(x)&&ks.every(k=>njLeft(x,k)<=0)?`<button type="button" class="mini" data-njfin="${x.id}">完了にする</button>`:"";
+  const rt=x=>x.st===NJ_ST[1]&&!njIsHome(x.place)?`<button type="button" class="mini" data-njroute="${x.id}">🚚 引き取りを周回に入れる</button>`:"";
   const due=x=>x.due1?`<span class="note">納期 ${esc(x.due1)}</span>`:"";
-  const cell=(x,k,n)=>{const l=njMv(x,k),m=l[n];return `<td class="${cl[k]}">${m?`<button type="button" class="mv" data-mv="${x.id}|${k}|${m.i}" aria-label="${k} ${mdS(m.d)} ${n3(m.q)}枚を直す"><span>${mdS(m.d)}</span><b>${n3(m.q)}</b></button>`:n===l.length?`<button type="button" class="mv add" data-mv="${x.id}|${k}|" aria-label="${esc(x.item)}の${k}を記録">＋</button>`:""}</td>`};
-  const tr=x=>`<tr class="${njWarn(x)}"><th scope="row"><button type="button" class="pvi" data-go="naiedit" data-arg="${x.id}">${esc(x.item)}</button><div class="pvq">${esc(x.qty)||"枚数なし"}</div><div class="pvs">${st(x)}${due(x)}${fin(x)}</div></th>${Array.from({length:P},(_,n)=>ks.map(k=>cell(x,k,n)).join("")).join("")}${ks.map(k=>`<td class="lf ${cl[k]}">${left(x,k)}</td>`).join("")}</tr>`;
+  const cell=(x,k,n)=>{const l=njMv(x,k),m=l[n];return `<td class="${cl[k]}">${m?`<button type="button" class="mv" data-mv="${x.id}|${k}|${m.i}" aria-label="${njKn(x.place,k)} ${mdS(m.d)} ${n3(m.q)}枚を直す"><span>${mdS(m.d)}</span><b>${n3(m.q)}</b></button>`:n===l.length?`<button type="button" class="mv add" data-mv="${x.id}|${k}|" aria-label="${esc(x.item)}の${njKn(x.place,k)}を記録">＋</button>`:""}</td>`};
+  const tr=x=>`<tr class="${njWarn(x)}"><th scope="row"><button type="button" class="pvi" data-go="naiedit" data-arg="${x.id}">${esc(x.item)}</button><div class="pvq">${esc(x.qty)||"枚数なし"}</div><div class="pvs">${st(x)}${due(x)}${rt(x)}${fin(x)}</div></th>${Array.from({length:P},(_,n)=>ks.map(k=>cell(x,k,n)).join("")).join("")}${ks.map(k=>`<td class="lf ${cl[k]}">${left(x,k)}</td>`).join("")}</tr>`;
   const cd=x=>`<div class="njitem ${njWarn(x)}"><div class="row">${st(x)}</div><button type="button" class="pvi" data-go="naiedit" data-arg="${x.id}">${esc(x.item)}<span class="njqty">${esc(x.qty)||"枚数なし"}</span></button>${due(x)}
-    <div class="pvg">${ks.map(k=>`<div class="${cl[k]}"><span>${k}残り</span>${left(x,k)}${njMv(x,k).map(m=>`<button type="button" class="mv" data-mv="${x.id}|${k}|${m.i}">${mdS(m.d)}　<b>${n3(m.q)}</b></button>`).join("")}<button type="button" class="mv add" data-mv="${x.id}|${k}|">＋ ${k}を記録</button></div>`).join("")}</div>${fin(x)}</div>`;
+    <div class="pvg">${ks.map(k=>`<div class="${cl[k]}"><span>${njKn(x.place,k)}残り</span>${left(x,k)}${njMv(x,k).map(m=>`<button type="button" class="mv" data-mv="${x.id}|${k}|${m.i}">${mdS(m.d)}　<b>${n3(m.q)}</b></button>`).join("")}<button type="button" class="mv add" data-mv="${x.id}|${k}|">＋ ${njKn(x.place,k)}を記録</button></div>`).join("")}</div>${rt(x)}${fin(x)}</div>`;
   const sec=p=>{const l=open.filter(x=>x.place===p),z=njSlotOf(p);if(!l.length&&NJ.place!==p)return "";P=cols(l);
-    return `<section class="pvsec"><div class="pvh"><strong>${esc(p)}</strong>${z?`<button type="button" class="mini" data-njname="${z.n}">${z.named?"名前を変える":"名前を入れる"}</button>`:""}<span class="grow"></span><button type="button" class="mini" data-go="naiedit" data-arg="pl:${esc(p)}">＋ 依頼する</button></div>
-      ${l.length?`<div class="pvtw"><table class="pvt"><thead><tr><th>品名 / 枚数</th>${Array.from({length:P},()=>'<th class="pk">引取日</th><th class="dl">納品日</th>').join("")}<th class="lf pk">引取残り</th><th class="lf dl">納品残り</th></tr></thead><tbody>${l.map(tr).join("")}</tbody></table></div><div class="pvc">${l.map(cd).join("")}</div>`:'<div class="pvnone">今はお願いしている内職はありません。</div>'}</section>`};
-  return `<div class="pvtiles"><button type="button" class="pvtile" aria-pressed="${NJ.place==="すべて"}" data-pl="すべて"><b>すべて</b><span class="pvn">${act.length}<small>件</small></span>${act.length?`<span class="pvl"><i class="pk">引取残り</i>${n3(sum(act,"引取"))}</span><span class="pvl"><i class="dl">納品残り</i>${n3(sum(act,"納品"))}</span>`:""}</button>${places.map(tile).join("")}</div>
+    return `<section class="pvsec"><div class="pvh"><strong>${esc(p)}</strong><span class="note">${njIsHome(p)?"先方が引取に来て、できたら納品":"自社のトラック便"}</span>${z?`<button type="button" class="mini" data-njname="${z.n}">${z.named?"名前を変える":"名前を入れる"}</button>`:""}<span class="grow"></span><button type="button" class="mini" data-go="naiedit" data-arg="pl:${esc(p)}">＋ 依頼する</button></div>
+      ${l.length?`<div class="pvtw"><table class="pvt"><thead><tr><th>品名 / 枚数</th>${Array.from({length:P},()=>`<th class="pk">${njKn(p,"out")}日</th><th class="dl">${njKn(p,"in")}日</th>`).join("")}<th class="lf pk">${njKn(p,"out")}残り</th><th class="lf dl">${njKn(p,"in")}残り</th></tr></thead><tbody>${l.map(tr).join("")}</tbody></table></div><div class="pvc">${l.map(cd).join("")}</div>`:'<div class="pvnone">今はお願いしている内職はありません。</div>'}</section>`};
+  return `<div class="pvtiles"><button type="button" class="pvtile" aria-pressed="${NJ.place==="すべて"}" data-pl="すべて"><b>すべて</b><span class="pvn">${act.length}<small>件</small></span>${act.length?`<span class="pvl"><i class="pk">渡す残り</i>${n3(sum(act,"out"))}</span><span class="pvl"><i class="dl">戻る残り</i>${n3(sum(act,"in"))}</span>`:""}</button>${places.map(tile).join("")}</div>
     ${places.map(sec).join("")||'<div class="card"><span class="note">進行中の内職はありません。「＋ 新しく依頼する」で入れると、依頼先ごとの表になります。</span></div>'}
     <span class="note">＋ を押すと、日付と数量を記録できます。記録した日付を押すと直せます。残りは「枚数 − 記録した数量の合計」です。</span>`}
 function njWarn(x){if(x.st===NJ_ST[2])return "";const d=njDue(x);if(!d)return "";const t=ymd(new Date());if(d<t)return "late";if(d<=addDays(t,3))return "soon";return ""}
@@ -856,7 +861,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v103";
+const APP_VER="v104";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1283,7 +1288,7 @@ const VIEWS={
         ${x.work?`<div class="njwork">${esc(x.work)}</div>`:""}
         <div class="njmeta">${njIn(x)?`<span>持ち込み <b>${esc(njIn(x))}</b></span>`:""}${[x.due1,x.due2,x.due3].filter(Boolean).map((d,k)=>`<span>納期${k+1} <b>${esc(d)}</b></span>`).join("")}</div>
         ${x.note?`<div class="note">備考：${esc(x.note)}</div>`:""}
-        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
+        <div class="btns">${nx?`<button class="btn primary" data-njnext="${x.id}">「${esc(nx)}」にする</button>`:""}${x.st===NJ_ST[1]&&!EXTV()&&!njIsHome(x.place)?`<button class="btn kraft" data-njroute="${x.id}">🚚 引取を周回に入れる</button>`:""}${njSlipBtn(x,"btn")}<button class="btn" data-go="naiedit" data-arg="${x.id}">直す</button></div></div>`};
     return {title:"内職進捗スケジュール",html:`
       ${EXTV()?`<div class="card"><strong>${esc(Cloud.extPlace)} さま</strong><span class="note">株式会社東洋ビジネスからお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めてください。</span></div>`
       :`<div class="note">${esc([...NJ_PLACES.filter(p=>!njIsHome(p)),HW.GROUP].join("・"))}にお願いしている内職（手作業）の一覧です。状態はボタンで「作業中 → 随時引き取り → 完了」と進めます。<br>担当：刑務所・拘置所は藤本さん・広実さん、一般内職は西さん</div>
