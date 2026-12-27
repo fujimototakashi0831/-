@@ -957,7 +957,7 @@ function render(){
 }
 $("#barBtn").onclick=()=>{if(stack[stack.length-1].view==="route"){const h=$("#step3");if(h)h.scrollIntoView({behavior:"smooth"})}else go("route")};
 
-const APP_VER="v115";
+const APP_VER="v116";
 // みんなの周回: 送った周回（今日以降、相手ごと・日ごとに最新、中止は除く）と、まだ送っていない予定。全員が見られる（藤本さん指定）
 function allRoutes(){const t=ymd(new Date()),seen=new Set(),by={};
   MISC.filter(x=>isMsg(x)&&!msgPast(x)).sort((a,b)=>b.at-a.at).forEach(x=>{const d=x.date||ymd(new Date(x.at));if(d<t)return;const k=x.to+"|"+d;if(seen.has(k))return;seen.add(k);if(x.cancelled)return;(by[d]=by[d]||{sent:[],sched:[]}).sent.push(x)});
@@ -1028,7 +1028,6 @@ const VIEWS={
         ${tile("list","🏢","取引先一覧",`${DB.length}社`)}
         ${tile("route","🧭","周回を組む・送る",stops.length?`${stops.length}か所`:"")}
         ${window.Cloud&&Cloud.enabled?(()=>{const g=allRoutes(),t=ymd(new Date()),td=g.find(x=>x.date===t);return tile("allr","👥","みんなの周回",td&&td.sent.length?`今日 ${td.sent.map(x=>esc(x.toName||"")).join("・")}`:g.length?`${dLabel(g[0].date)}から`:"誰がどこを回るか")})():""}
-        ${tile("spot","📍","一覧にない場所","スポットへ行く")}
         ${tile("work","🗓️","会社カレンダー","出勤日・休日")}
         ${window.Cloud&&Cloud.enabled?(()=>{const n=dmUnreadFor(myEmail())+HW.unread(myEmail());return tile("talk","✉️","連絡",n?`新しい連絡 ${n}件`:"メンバーを選んで送る",n?"hasnew":"").replace("</button>",n?`<span class="dmn">${n}</span></button>`:"</button>")})():""}
         ${(()=>{const o=njOpen(),late=o.filter(x=>njWarn(x)==="late").length,wk=o.filter(x=>x.st===NJ_ST[1]).length,dn=o.filter(x=>x.st===NJ_ST[1]).length;return tile("nai","🧰","内職進捗スケジュール",o.length?`作業中 ${wk}件・随時引き取り ${dn}件${late?`・納期すぎ ${late}`:""}`:"刑務所・拘置所",late?"hasnew":"")})()}
