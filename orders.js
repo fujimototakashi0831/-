@@ -40,7 +40,7 @@ const isProc=m=>PROC.includes(m.item),isRecv=m=>RECV.includes(m.item),isLami=m=>
 const isOut=m=>m.item==="印刷外注";
 const rank=m=>{const i=FLOW.indexOf(m.item);return i>=0?i:(isProc(m)?9.5:4.5)};
 function rows(o){(o.materials||[]).forEach(m=>{if(RENAME[m.item])m.item=RENAME[m.item];if(isLami(m)&&!LST.includes(m.status))m.status=m.status==="入荷済み"?"加工済み":"未加工";
-    if(isProc(m)&&(m.batches||[]).length>1){const t=target(m,o);if(t)m.batches=m.batches.filter(b=>b.date||b.done||numOf(b.qty)!==t)}});
+    if(isProc(m)&&(m.batches||[]).length>1){const t=target(m,o);if(t)m.batches=m.batches.filter(b=>b.date||b.done||(b.sls&&b.sls.length)||numOf(b.qty)!==t)}});
   return (o.materials||[]).slice().sort((a,b)=>rank(a)-rank(b))}
 const rowDone=m=>isProc(m)?m.status==="完了":isLami(m)?m.status==="加工済み":m.status==="入荷済み";
 const target=(m,o)=>numOf(m.qty)||numOf(o.qty);
@@ -119,7 +119,7 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
   const pl=r.map(m=>{const proc=isProc(m),dn=rowDone(m),now=m===c,s=m.status||(proc?"未着手":isLami(m)?"未加工":"未発注");let det="";
     if(proc){const t=target(m,o),d=doneSum(m);const pc=t?Math.min(100,Math.round(d/t*100)):(dn?100:0);const nx=(m.batches||[]).filter(b=>!b.done&&b.date).sort((a,b)=>a.date.localeCompare(b.date))[0];
       const pre={"梱包作業":"梱包済 ","引き上げ状況":"引き上げ済 ","発送":"発送済 "}[m.item]||"";
-      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}${m.item==="内職加工"?njBox(o,false):""}${BATCH_BY.includes(m.item)?(m.batches||[]).filter(b=>b.done&&(b.qty||b.by)).map(b=>`<div class="note">✓ ${b.date?md(b.date)+" ":""}${b.qty?fmt(numOf(b.qty))+"枚":""}${b.by?"（"+E(b.by)+"）":"（作業者未入力）"}</div>`).join(""):""}`}
+      det=`<div class="o-pg"><i><b style="width:${pc}%"></b></i><em>${pre}${t?fmt(d)+" / "+fmt(t)+"枚":fmt(d)+"枚"}</em></div>${nx?`<div class="note">次の予定 ${md(nx.date)}${nx.qty?" "+fmt(numOf(nx.qty))+"枚":""}</div>`:""}${m.spec||m.supplier||m.worker?`<div class="note">${E([m.spec,m.supplier,m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>`:""}${m.item==="内職加工"?njBox(o,false):""}${BATCH_BY.includes(m.item)?(m.batches||[]).filter(b=>b.done&&(b.qty||b.by)).map(b=>`<div class="note">✓ ${b.date?md(b.date)+" ":""}${b.qty?fmt(numOf(b.qty))+"枚":""}${b.by?"（"+E(b.by)+"）":"（作業者未入力）"}</div>`).join(""):""}${m.item==="発送"?WB.listHtml(m):""}`}
     else if(isLami(m)){const late=m.eta&&!dn&&m.eta<TODAY();det=`<div class="note">${E([m.spec,m.qty?"加工枚数 "+fmt(numOf(m.qty))+"枚":"",m.worker?"担当 "+m.worker:""].filter(Boolean).join(" / "))}</div>${m.eta?`<div class="note${late?" o-late":""}">加工予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
     else{const late=m.eta&&!dn&&m.eta<TODAY();const rv=m.recv||[];const rt=recvTarget(m,o),rs=recvSum(m),u=unitOf(m);
       det=`<div class="note">${E([m.spec,m.qty,m.supplier].filter(Boolean).join(" / "))}</div>${isRecv(m)&&rv.length?`<div class="o-pg"><i><b style="width:${rt?Math.min(100,Math.round(rs/rt*100)):100}%"></b></i><em>入荷 ${fmt(rs)}${rt?" / "+fmt(rt):""}${E(u)}</em></div>${rv.map(x=>`<div class="note">✓ ${md(x.date)} ${x.qty?fmt(numOf(x.qty))+E(u):""}${x.by?`（確認 ${E(x.by)}）`:"（確認者未入力）"}</div>`).join("")}`:""}${m.eta?`<div class="note${late?" o-late":""}">${isOut(m)?"納品":"入荷"}予定 ${md(m.eta)}${late?"（遅れ）":""}</div>`:""}`}
@@ -135,7 +135,7 @@ function card(o){const r=rows(o);const st=stage(o);const c=curRow(o);
     <button type="button" class="btn o-openb" data-oopen="${E(o.id)}">案件を開く（記録・変更）</button>${o.slipGrid?`<button type="button" class="btn o-openb" data-oslip="${E(o.id)}">📄 作業伝票を見る</button>`:""}`:""}</div>`}
 function listHtml(){const qq=LS.q.trim();
   let a=all().filter(o=>LS.f==="すべて"||(LS.f==="進行中"?!isDone(o):stage(o)===LS.f));
-  if(qq)a=a.filter(o=>[o.customer,o.name,o.dest,o.shipper,o.memo].join(" ").includes(qq));
+  if(qq)a=a.filter(o=>[o.customer,o.name,o.dest,o.shipper,o.memo,...(()=>{const n=[];WB.each(o,s=>n.push(s.no,String(s.no).replace(/-/g,"")));return n})()].join(" ").includes(qq));
   a.sort((x,y)=>(x.due||"9999").localeCompare(y.due||"9999"));
   return a.length?a.map(card).join(""):`<div class="empty">該当する案件はありません。<br>作業伝票を読み込むか、「＋ 案件を登録」から入れてください。</div>`}
 function chipsHtml(){const cnt={};all().forEach(o=>{const s=stage(o);cnt[s]=(cnt[s]||0)+1});
@@ -165,7 +165,7 @@ function mergeSlip(old,n){const o=JSON.parse(JSON.stringify(old)),ch=[];
   for(const nm2 of rows(n)){let i=om.findIndex((m,j)=>!used.has(j)&&m.item===nm2.item&&(m.supplier||"")===(nm2.supplier||""));if(i<0)i=om.findIndex((m,j)=>!used.has(j)&&m.item===nm2.item);
     if(i<0){out.push(nm2);ch.push(`＋ ${nm2.item}`);continue}used.add(i);const m=om[i];const d=[];
     for(const k of ["spec","qty","supplier","eta"]){if(nm2[k]&&String(nm2[k])!==String(m[k]||"")){d.push(k==="eta"?`予定 ${md(m.eta)||"なし"}→${md(nm2.eta)}`:k==="qty"?`数量 ${m.qty||"なし"}→${nm2.qty}`:k==="supplier"?`発注先 ${m.supplier||"なし"}→${nm2.supplier}`:"仕様");m[k]=nm2[k]}}
-    if(nm2.batches&&nm2.batches.length){const keepB=(m.batches||[]).filter(b=>b.done||b.nj);const nb=nm2.batches.filter(b=>!keepB.some(k=>k.date===b.date&&String(k.qty)===String(b.qty)));
+    if(nm2.batches&&nm2.batches.length){const keepB=(m.batches||[]).filter(b=>b.done||b.nj||(b.sls&&b.sls.length));const nb=nm2.batches.filter(b=>!keepB.some(k=>k.date===b.date&&String(k.qty)===String(b.qty)));
       const sig=x=>(x||[]).filter(b=>!b.done&&!b.nj).map(b=>b.date+"/"+b.qty).join(",");if(sig(m.batches)!==sig(nb))d.push("予定");m.batches=keepB.concat(nb)}
     if(d.length)ch.push(`${m.item}：${d.join("、")}`);out.push(m)}
   om.forEach((m,j)=>{if(used.has(j))return;if(prog(m)||m.item==="内職加工")out.push(m);else ch.push(`− ${m.item}（新しい伝票にないので外しました）`)});
@@ -194,9 +194,10 @@ function vOrders(){
     <div class="seg" id="oChips">${chipsHtml()}</div>
     <div class="list" id="oList">${listHtml()}</div>`,
     after(){
-      q("#oQ").oninput=e=>{LS.q=e.target.value;q("#oList").innerHTML=listHtml()};
-      q("#oChips").onclick=e=>{const b=e.target.closest("[data-of]");if(!b)return;LS.f=b.dataset.of;q("#oChips").innerHTML=chipsHtml();q("#oList").innerHTML=listHtml()};
-      q("#oList").onclick=e=>{const t=e.target.closest("[data-otog]");if(t){const id=t.dataset.otog;LS.open.has(id)?LS.open.delete(id):LS.open.add(id);const y=t.getBoundingClientRect().top;q("#oList").innerHTML=listHtml();const n=[...document.querySelectorAll("[data-otog]")].find(x=>x.dataset.otog===id);if(n)scrollBy(0,n.getBoundingClientRect().top-y);return}
+      const paint=()=>{q("#oList").innerHTML=listHtml();WB.hydrate(q("#oList"))};WB.hydrate(q("#oList"));
+      q("#oQ").oninput=e=>{LS.q=e.target.value;paint()};
+      q("#oChips").onclick=e=>{const b=e.target.closest("[data-of]");if(!b)return;LS.f=b.dataset.of;q("#oChips").innerHTML=chipsHtml();paint()};
+      q("#oList").onclick=e=>{const t=e.target.closest("[data-otog]");if(t){const id=t.dataset.otog;LS.open.has(id)?LS.open.delete(id):LS.open.add(id);const y=t.getBoundingClientRect().top;paint();const n=[...document.querySelectorAll("[data-otog]")].find(x=>x.dataset.otog===id);if(n)scrollBy(0,n.getBoundingClientRect().top-y);return}
         const b=e.target.closest("[data-oopen]");if(b)go("order",b.dataset.oopen);const sl=e.target.closest("[data-oslip]");if(sl){const o=all().find(x=>x.id===sl.dataset.oslip);if(o)showSlip(o.slipGrid)}};
       q("#oFile").onchange=e=>{const file=e.target.files[0];e.target.value="";impSlip(file)};
       dropInit();
@@ -211,7 +212,7 @@ function specCtl(m){
   if(SPECOPTS[m.item]){const v=m.item==="製袋加工"?bagMatch(m.spec):String(m.spec||"");
     return `<div class="seg o-wrap">${SPECOPTS[m.item].map(x=>`<button type="button" data-opt="${E(x)}" aria-pressed="${v===x}">${E(x)}</button>`).join("")}</div><input data-k="spec" value="${E(v)}" placeholder="上から選ぶか、ほかの内容を入力">`}
   if(isLami(m))return `<select data-k="spec">${["グロスPP","マットPP"].map(x=>`<option ${m.spec===x?"selected":""}>${x}</option>`).join("")}</select>`;
-  const ph=m.item==="発送"?"例：チャーター便・送り状番号":m.item==="梱包作業"?"例：任意ケース 指定200枚入り":m.item==="引き上げ状況"?"例：内職さん3軒":isProc(m)?"":"例：晒竜王Wハトロン 129.5kg";
+  const ph=m.item==="発送"?"例：チャーター便":m.item==="梱包作業"?"例：任意ケース 指定200枚入り":m.item==="引き上げ状況"?"例：内職さん3軒":isProc(m)?"":"例：晒竜王Wハトロン 129.5kg";
   return `<input data-k="spec" value="${E(m.spec)}" placeholder="${ph}">`}
 function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:lami?LST:BST;const st=m.status||sts[0];
   let body;
@@ -223,7 +224,7 @@ function matRow(m,i,o){const proc=isProc(m),lami=isLami(m);const sts=proc?PST:la
       ${pick?`<label>引き上げ先（複数選べます）</label><div class="seg o-wrap">${PICK.map(x=>`<button type="button" data-sopt="${x}" aria-pressed="${sel.includes(x)}">${x}</button>`).join("")}</div><input data-k="supplier" value="${E(m.supplier)}" placeholder="上から選ぶか、ほかの引き上げ先を入力">`:""}
       <label>内容</label>${specCtl(m)}${WORKER_ITEMS.includes(m.item)?workerCtl(m):""}
       <label>${ship?"発送の予定と実績（分納）":pick?"引き上げの予定と実績（分けて記録できます）":m.item==="梱包作業"?"梱包の途中経過（分けて記録できます）":"戻り・完了の記録（分けて記録できます）"}</label>
-      <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}"${b.nj?` data-nj="${E(b.nj)}"`:""}>${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button>${b.nj?'<span class="o-bnj">🧰 内職進捗から</span>':""}${BATCH_BY.includes(m.item)?`<div class="o-bby"><span>作業者</span>${MEMBERS.map(x=>`<button type="button" data-bby="${x}" aria-pressed="${String(b.by||"").split("・").includes(x)}">${x}</button>`).join("")}</div>`:""}</div>`).join("")}</div>
+      <div class="o-bt">${(m.batches||[]).map((b,j)=>`<div class="o-bl" data-j="${j}"${b.nj?` data-nj="${E(b.nj)}"`:""}>${dateIn('data-b="date"',b.date,m.item+"の日付")}<input data-b="qty" inputmode="numeric" value="${E(b.qty)}" placeholder="${!b.done&&!b.qty&&t>d+plan?"残り "+fmt(t-d-plan):"枚数"}" aria-label="枚数"><label class="o-ck"><input type="checkbox" data-b="done" ${b.done?"checked":""}>済</label><button type="button" class="mini" data-brm aria-label="この行を削除">×</button>${b.nj?'<span class="o-bnj">🧰 内職進捗から</span>':""}${BATCH_BY.includes(m.item)?`<div class="o-bby"><span>作業者</span>${MEMBERS.map(x=>`<button type="button" data-bby="${x}" aria-pressed="${String(b.by||"").split("・").includes(x)}">${x}</button>`).join("")}</div>`:""}${ship?WB.box(b):""}</div>`).join("")}</div>
       <div class="o-bsum">${t?`<b>${doneW} ${fmt(d)}</b> / ${fmt(t)}枚${t-d>0?`（残り ${fmt(t-d)}枚）`:""}${plan?` <span class="note${d+plan>t?" o-late":""}">これからの予定 ${fmt(plan)}枚${d+plan>t?`（注文枚数より ${fmt(d+plan-t)}枚多い）`:""}</span>`:""}`:`<b>${doneW} ${fmt(d)}枚</b>`}</div>
       <button type="button" class="btn" data-badd>＋ ${ship?"発送予定を追加":"記録を追加"}</button>${m.item==="内職加工"?njBox(o,true):""}`}
   else if(lami)body=`<div class="o-g2"><label>加工枚数<input data-k="qty" inputmode="numeric" value="${E(m.qty)}" placeholder="${o.qty?fmt(numOf(o.qty)):"枚数"}"></label><label>加工の種類${specCtl(m)}</label></div>
@@ -247,9 +248,9 @@ const phDate=a=>a?md(isoD(new Date(a))):"";
 const phOn=()=>!!(window.Cloud&&Cloud.enabled&&Cloud.photoAdd);
 let PH=null;const PHD={}; // PH: 写真の一覧（中身なし）, PHD: 読んだ画像
 // 届いた品の写真は入れてから3か月（90日）たったら自動で消す（藤本さん指定）。作業伝票の写真は消さない
-const PH_DAYS=90;const phOld=p=>p.item!==SLIP_PH&&p.at&&Date.now()-new Date(p.at).getTime()>PH_DAYS*864e5;
+const PH_DAYS=90;const phOld=p=>p.item!==SLIP_PH&&p.item!==WB.ITEM&&p.at&&Date.now()-new Date(p.at).getTime()>PH_DAYS*864e5;
 let phPurged=false;async function phPurge(old){if(phPurged||!old.length)return;phPurged=true;for(const p of old){try{await Cloud.photoDel(p.id)}catch(e){console.error(e);break}}}
-function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{const old=l.filter(phOld);PH=l.filter(p=>p.item!==SLIP_PH&&p.item!=="連絡"&&!phOld(p));phPaint();phPurge(old)}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
+function phLoad(){if(!phOn())return;Cloud.photoList().then(l=>{const old=l.filter(phOld);PH=l.filter(p=>p.item!==SLIP_PH&&p.item!==WB.ITEM&&p.item!=="連絡"&&!phOld(p));phPaint();phPurge(old)}).catch(e=>{console.error(e);PH=PH||[];phPaint()})}
 function phPaint(){document.querySelectorAll("#oPhotos").forEach(el=>{
   const l=PH||[];
   el.innerHTML=`<div class="o-phh"><b>📷 届いた品の写真</b><span class="note">何の品か分からない時に。確認したら削除（3か月たつと自動で消えます）</span></div><div class="o-phl">${l.map(p=>`<button type="button" class="o-pht" data-phv="${E(p.id)}" aria-label="写真を大きく見る">${PHD[p.id]?`<img src="${PHD[p.id]}" alt="">`:"<span>📷</span>"}<small>${phDate(p.at)} ${E(p.by||"")}</small></button>`).join("")}
@@ -338,7 +339,7 @@ function vOrder(arg){
       if(q("#fSlipPrint"))q("#fSlipPrint").onclick=()=>printSlip(o.slipGrid);
       if(q("#fNoOver"))q("#fNoOver").onclick=()=>{IMP=o._over.fresh;render();scrollTo(0,0);toast("新しい案件として入れます。確認して保存してください")};
       if(q("#fSlipFile"))q("#fSlipFile").onchange=e=>{const f=e.target.files[0];e.target.value="";reSlip(o.id,f)};
-      if(q("#fSideW")){fitSide();slipPlace(q("#fSideW"));slipImgs(q("#fSideW"))}if(!isNew)slipUpload(o.id);
+      if(q("#fSideW")){fitSide();slipPlace(q("#fSideW"));slipImgs(q("#fSideW"))}if(!isNew){slipUpload(o.id);WB.upload(o.id)}
       const pressed=(root,attr)=>root.querySelector(`[${attr}][aria-pressed="true"]`);
       const setSt=(r,st)=>{r.querySelectorAll("[data-ms]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.ms===st));r.classList.toggle("o-rd",st==="入荷済み");
         const ob=r.querySelector("[data-k=orderBy]").value,bb=r.querySelector("[data-k=by]").value;
@@ -346,7 +347,7 @@ function vOrder(arg){
         r.querySelectorAll("[data-by]").forEach(x=>x.setAttribute("aria-pressed",st==="入荷済み"&&x.dataset.by===bb))};
       const readMats=()=>[...document.querySelectorAll("#fMats .o-mrow")].map(r=>{const m={};r.querySelectorAll("[data-k]").forEach(i=>m[i.dataset.k]=i.value.trim());
         m.status=pressed(r,"data-ms")?.dataset.ms;
-        if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({...(l.dataset.nj?{nj:l.dataset.nj}:{}),date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked,...(l.querySelector("[data-bby]")?{by:[...l.querySelectorAll('[data-bby][aria-pressed="true"]')].map(x=>x.dataset.bby).join("・")}:{})}));
+        if(isProc(m)){m.batches=[...r.querySelectorAll(".o-bl")].map(l=>({...(l.dataset.nj?{nj:l.dataset.nj}:{}),date:l.querySelector("[data-b=date]").value,qty:l.querySelector("[data-b=qty]").value.trim(),done:l.querySelector("[data-b=done]").checked,...(l.querySelector("[data-bby]")?{by:[...l.querySelectorAll('[data-bby][aria-pressed="true"]')].map(x=>x.dataset.bby).join("・")}:{}),...(sl=>sl.length?{sls:sl}:{})(WB.fromRow(l))}));
           if(!PST.includes(m.status))m.status="未着手";const t=target(m,cur()),d=doneSum(m);if(t&&d>=t)m.status="完了";else if(d>0&&m.status==="未着手")m.status="作業中"}
         else if(isLami(m)){if(!LST.includes(m.status))m.status="未加工"}
         else{if(!BST.includes(m.status))m.status="未発注";
@@ -355,7 +356,8 @@ function vOrder(arg){
           else{if(m.status!=="入荷済み")m.by="";if(m.status==="未発注"||!m.orderBy)m.orderBy=undefined}}
         return m});
       const redraw=ms=>{ms.sort((a,b)=>rank(a)-rank(b));q("#fMats").innerHTML=ms.map((m,i)=>matRow(m,i,cur())).join("");q("#fNj").innerHTML=!ms.some(m=>m.item==="内職加工")&&(njLinked(o).length||njLike(o).length)?`<div class="card">${njBox(o,true)}</div>`:"";
-        const have=ms.map(m=>m.item);q("#fAdd").innerHTML=FLOW.filter(x=>!have.includes(x)).concat(["その他"]).map(x=>`<button type="button" data-oadd="${x}">＋ ${x}</button>`).join("")};
+        const have=ms.map(m=>m.item);q("#fAdd").innerHTML=FLOW.filter(x=>!have.includes(x)).concat(["その他"]).map(x=>`<button type="button" data-oadd="${x}">＋ ${x}</button>`).join("");WB.hydrate(q("#fMats"))};
+      WB.newRow=c=>{const ms=readMats(),i=+c.dataset.i;ms[i].batches.push({date:TODAY(),qty:"",done:false});redraw(ms)};
       const refresh=el=>{const i=+el.dataset.i;const ms=readMats();const tmp=document.createElement("div");tmp.innerHTML=matRow(ms[i],i,cur());
         for(const c of [".o-bsum",".o-pack"]){const n=tmp.querySelector(c),x=el.querySelector(c);if(n&&x)x.innerHTML=n.innerHTML}
         const st=ms[i].status;el.querySelectorAll("[data-ms]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ms===st));el.classList.toggle("o-rd",["入荷済み","完了","加工済み"].includes(st))};
@@ -402,20 +404,21 @@ function vOrder(arg){
         if(d.k==="qty"||d.b||d.r==="qty"||d.r==="date")refresh(r)};
       q("#fQ").onchange=()=>redraw(readMats());
       q("#fSave").onclick=()=>{
+        if(WB.busy()){toast("送り状を読み取っています。終わってからもう一度「保存」を押してください");return}
         const v={...o,customer:q("#fC").value.trim(),qty:q("#fQ").value.trim(),name:q("#fN").value.trim(),due:q("#fD").value,staff:q("#fT").value.trim(),
           shipper:q("#fSh").value.trim()||"後報",dest:q("#fDe").value.trim()||"後報",materials:readMats().filter(m=>m.item),memo:q("#fM").value,updated:Date.now(),updatedBy:who()};
         if(!v.name&&!v.customer){toast("得意先か物件名を入れてください");return}
         v.name=v.name||"";v.id=o.id;const row=v;
-        const over=imported&&o._over?all().find(x=>x.id===o.id):null;delete v._over;
+        const over=imported&&o._over?all().find(x=>x.id===o.id):null;delete v._over;WB.settle(v);
         const was=!imported&&src?shipDone(src):over?shipDone(over):false,now=shipDone(v),newly=now&&!was;
         if(over&&now&&!newly){v.shipDoneAt=over.shipDoneAt;v.shipDoneBy=over.shipDoneBy;v.shipDoneName=over.shipDoneName}
         if(newly){v.shipDoneAt=Date.now();v.shipDoneBy=myEmail();v.shipDoneName=who()}else if(!now){delete v.shipDoneAt;delete v.shipDoneBy;delete v.shipDoneName}
         const fresh=imported&&slipIsNew(v,over);if(fresh)slipMark(v);
         DELETED=DELETED.filter(x=>x!==v.id);
         const i=MISC.findIndex(x=>x.id===v.id),prev=i<0?null:MISC[i];if(i<0)MISC.push(row);else MISC[i]=row;const nc=slipToNj(prev,v);
-        if(imported)IMP=null;save();back();toast((over?"変更した伝票の内容で上書きしました":"保存しました")+(nc.length?`（内職進捗 ${nc.length}件にも変更を出しました）`:""));if(newly)notifyShip(v);if(fresh)notifySlip(v);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
+        if(imported)IMP=null;save();back();toast((over?"変更した伝票の内容で上書きしました":"保存しました")+(nc.length?`（内職進捗 ${nc.length}件にも変更を出しました）`:""));if(newly)notifyShip(v);if(fresh)notifySlip(v);if(prev)WB.cleanup(prev,v);WB.upload(v.id);slipUpload(v.id).then(()=>{if(over&&o._over.old&&o._over.old!==v.slipGrid)slipPhDel(o._over.old)})};
       if(q("#fDel"))q("#fDel").onclick=e=>{const b=e.currentTarget;if(!b.dataset.ok){b.dataset.ok="1";b.textContent="もう一度押すと消します（元に戻せません）";return}
-        MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました");if(!imported)slipPhDel(src&&src.slipGrid)};
+        MISC=MISC.filter(x=>x.id!==o.id);markDeleted(o.id);save();back();toast("案件を消しました");if(!imported){slipPhDel(src&&src.slipGrid);if(src)WB.cleanup(src)}};
     }}}
 
 function slipTable(g){if(!g.v){return `<table class="o-st1">${g.rows.map(r=>`<tr>${r.map(c=>`<td>${E(c).replace(/\n/g,"<br>")}</td>`).join("")}</tr>`).join("")}</table>`}
