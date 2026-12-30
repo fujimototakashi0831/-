@@ -49,7 +49,7 @@ function pick(lines,codes){const c={};const add=(d,n,src)=>{const x=c[d]=c[d]||{
     else for(const d of Object.keys(c))if(t.includes(d))add(d,40,"bar")}
   const l=Object.values(c).sort((a,b)=>b.n-a.n);if(!l.length||l[0].n<25)return {no:[],n:0};
   return {no:l.filter(x=>x.n===l[0].n).map(x=>x.d),n:l[0].n}}
-const show=d=>d.length===12?d.replace(/(\d{4})(\d{4})(\d{4})/,"$1-$2-$3"):d;
+const show=d=>d.length===12?d.replace(/(\d{4})(\d{4})(\d{4})/,"$1-$2-$3"):d.length===10?d.replace(/(\d{3})(\d{3})(\d{4})/,"$1-$2-$3"):d; // 西濃は10桁（3-3-4）、ヤマトなどは12桁（4-4-4）
 const durl=b=>new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>ng(r.error);r.readAsDataURL(b)});
 async function photoCanvas(file){const url=URL.createObjectURL(file);try{const i=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=url});
   const k=Math.min(1,3000/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(url)}}
