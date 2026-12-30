@@ -66,8 +66,8 @@ const CO={"西濃":d=>"https://track.seino.co.jp/cgi-bin/gnpquery.pgm"+(d?"?GNPN
 function carrier(t,no){t=t.replace(/[ |]/g,"");if(/西濃|カンガルー/.test(t))return "西濃";if(/福山通運|フクツー|fukutsu/i.test(t))return "福山通運";if(/ヤマト運輸|宅急便|クロネコ|発店コード/.test(t))return "ヤマト";
   const n=String(no||"").replace(/\D/g,"").length;return n===12?"ヤマト":n===11?"福山通運":""}
 const coOf=s=>s.co===undefined?carrier("",String(s.no||"").split("・")[0]):s.co;
-const track=(co,no)=>{if(!CO[co])return "";const l=String(no||"").split(/[・,、]/).map(x=>x.replace(/\D/g,"")).filter(Boolean);
-  return l.map((d,i)=>`<a class="btn wb-tr" target="_blank" rel="noopener" data-wbt="${d}" href="${CO[co](d)}">🚚 ${co}で追跡${l.length>1?" "+(i+1):""}</a>`).join("")};
+const track=(co,no)=>{const l=String(no||"").split(/[・,、]/).map(x=>x.replace(/\D/g,"")).filter(Boolean);
+  return l.map((d,i)=>`<span class="wb-pr"><button type="button" class="btn wb-tr" data-wbcp="${d}">📋 コピー${l.length>1?" "+(i+1):""}</button>`+(CO[co]?`<a class="btn wb-tr" target="_blank" rel="noopener" data-wbt="${d}" href="${CO[co](d)}">🚚 ${co}で追跡${l.length>1?" "+(i+1):""}</a>`:"")+"</span>").join("")};
 // ファイル1つ → {no,img,pdf,pg,chk,co}
 async function read(file){
   if(!isPdf(file)){const c=await photoCanvas(file),r=pick([],await bars(c));return {co:carrier("",r.no[0]),no:r.no.map(show).join("・"),chk:r.no.length&&r.n<60?1:0,img:jpeg(c,1500),pg:1}}
@@ -132,7 +132,11 @@ async function view(s){let d=document.getElementById("oWb");if(!d){d=document.cr
 document.addEventListener("click",e=>{const v=e.target.closest("[data-wbv]");if(v){const s=REG[v.dataset.wbv];if(s)view(s);return}
   const r=e.target.closest("[data-wbrm]");if(r){const w=r.closest(".wb");w.remove();toast("送り状をはずしました。「保存」で決まります")}});
 // 追跡：番号をコピーしてから、運送会社の問い合わせページを新しい画面で開く
-document.addEventListener("click",e=>{const a=e.target.closest("a[data-wbt]");if(!a||!navigator.clipboard)return;navigator.clipboard.writeText(a.dataset.wbt).then(()=>toast(`送り状No ${show(a.dataset.wbt)} をコピーしました。番号の欄が空なら貼り付けてください`),()=>{})});
+async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){} // 使えない端末では昔からの方法で
+  const x=document.createElement("textarea");x.value=t;x.style.cssText="position:fixed;opacity:0";document.body.appendChild(x);x.select();let ok=false;try{ok=document.execCommand("copy")}catch(e){}x.remove();return ok}
+document.addEventListener("click",e=>{const a=e.target.closest("a[data-wbt]"),c=e.target.closest("[data-wbcp]");
+  if(a)copy(a.dataset.wbt).then(ok=>{if(ok)toast(`送り状No ${show(a.dataset.wbt)} をコピーしました。番号の欄が空なら貼り付けてください`)});
+  if(c)copy(c.dataset.wbcp).then(ok=>toast(ok?`送り状No ${show(c.dataset.wbcp)} をコピーしました`:"コピーできませんでした。番号を長押しして選んでください"))});
 const retrack=e=>{const w=e.target.closest&&e.target.closest(".wb");if(w&&e.target.matches("[data-wbno],[data-wbco]"))w.querySelector(".wb-trs").innerHTML=track(w.querySelector("[data-wbco]").value,w.querySelector("[data-wbno]").value)};
 document.addEventListener("input",retrack);document.addEventListener("change",retrack);
 document.addEventListener("change",e=>{if(!e.target.matches||!e.target.matches("[data-wbf]"))return;const f=[...e.target.files];e.target.value="";addTo(e.target.closest(".o-bl"),f)});
@@ -156,7 +160,7 @@ const css=document.createElement("style");css.textContent=`
 .wb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px}
 .wb-th{font:inherit;width:58px;height:58px;padding:0;border:1px solid var(--line);border-radius:6px;background:#fff;overflow:hidden;display:grid;place-items:center;font-size:22px;cursor:pointer;flex:none}
 .wb-th img{width:100%;height:100%;object-fit:contain;display:block}
-.wb-no input{font-weight:800;font-variant-numeric:tabular-nums}.wb-n{grid-column:1/-1}.wb-co{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.wb-co select{width:auto;flex:1 1 130px;min-height:40px}.wb-trs{display:flex;gap:6px;flex-wrap:wrap}a.btn.wb-tr{width:auto;margin:0;padding:6px 12px;min-height:40px;display:inline-flex;align-items:center;box-sizing:border-box;color:var(--navy);border-color:var(--navy);white-space:nowrap}
+.wb-no input{font-weight:800;font-variant-numeric:tabular-nums}.wb-n{grid-column:1/-1}.wb-co{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.wb-co select{width:auto;flex:1 1 130px;min-height:40px}.wb-pr{display:inline-flex;gap:6px}.wb-trs{display:flex;gap:6px;flex-wrap:wrap}.btn.wb-tr{width:auto;margin:0;padding:6px 12px;min-height:40px;display:inline-flex;align-items:center;box-sizing:border-box;color:var(--navy);border-color:var(--navy);white-space:nowrap}
 .wb-dz{display:flex;align-items:center;justify-content:center;flex-direction:row;min-height:38px;border:1.5px dashed var(--line);border-radius:8px;color:var(--navy);font-size:13px;font-weight:700;cursor:pointer}
 .wb-drag .wb-dz{border-color:var(--navy);min-height:54px}.wb-over .wb-dz{border-style:solid;background:var(--kraft-soft)}
 .wb-l{display:flex;flex-direction:column;gap:4px;margin-top:4px}.wb-li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}.wb-li .wb-th{width:44px;height:44px}
