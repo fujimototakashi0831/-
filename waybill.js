@@ -1,5 +1,5 @@
 // 発送の記録に付ける送り状（PDF・写真）。案件の「発送」の1行（batch）の sls に入る：
-//   sls:[{k:目印, no:"送り状No（複数は・区切り）", img:"写真タブのID", pdf:["写真タブのID",…], pg:ページ数, name:ファイル名, chk:番号に自信がないとき1}]
+//   sls:[{k:目印, no:"送り状No（複数は・区切り）", img:"写真タブのID", pdf:["写真タブのID",…], pg:ページ数, name:ファイル名, chk:番号に自信がないとき1, co:運送会社（CO のどれか）}]
 // 画像（1ページ目）と元のPDFはシートの「写真」タブに工程名＝「送り状」で入れる。送り終わるまで img は "tmp:<k>"。
 // PDFを読む部品（lib/）は大きいので、送り状を入れたとき・開いたときだけ読み込む。
 const WB=(()=>{
@@ -59,26 +59,35 @@ function jpeg(c,long){const k=Math.min(1,long/Math.max(c.width,c.height)),o=docu
 function trim(c){const k=Math.min(1,500/Math.max(c.width,c.height)),w=Math.round(c.width*k),h=Math.round(c.height*k),o=document.createElement("canvas");o.width=w;o.height=h;const x=o.getContext("2d");x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
   let a=w,b=h,e=-1,f=-1;for(let i=0;i<w*h;i++)if(d[i*4]+d[i*4+1]+d[i*4+2]<690){const X=i%w,Y=(i/w)|0;if(X<a)a=X;if(X>e)e=X;if(Y<b)b=Y;if(Y>f)f=Y}
   if(e<0)return c;a=Math.max(0,a-8);b=Math.max(0,b-8);e=Math.min(w,e+9);f=Math.min(h,f+9);const t=document.createElement("canvas");t.width=Math.round((e-a)/k);t.height=Math.round((f-b)/k);t.getContext("2d").drawImage(c,-Math.round(a/k),-Math.round(b/k));return t}
-// ファイル1つ → {no,img,pdf,pg,chk}
+/* ---------- 運送会社と、荷物の問い合わせページ ---------- */
+// 西濃・福山通運は番号入りのアドレスで結果まで開く。ヤマトは番号入りで結果を出す公式の方法が確かめられないので、入力ページを開く（番号はコピー済み）
+const CO={"西濃":d=>"https://track.seino.co.jp/cgi-bin/gnpquery.pgm"+(d?"?GNPNO1="+d:""),"ヤマト":()=>"https://toi.kuronekoyamato.co.jp/cgi-bin/tneko","福山通運":d=>d?"https://corp.fukutsu.co.jp/situation/tracking_no_hunt/"+d:"https://corp.fukutsu.co.jp/situation/tracking_no"};
+// 送り状の文字から見分ける。文字に会社名がなければ番号の桁数（12桁＝ヤマト、11桁＝福山通運。10桁は西濃も福山通運もあるので決めない）
+function carrier(t,no){t=t.replace(/[ |]/g,"");if(/西濃|カンガルー/.test(t))return "西濃";if(/福山通運|フクツー|fukutsu/i.test(t))return "福山通運";if(/ヤマト運輸|宅急便|クロネコ|発店コード/.test(t))return "ヤマト";
+  const n=String(no||"").replace(/\D/g,"").length;return n===12?"ヤマト":n===11?"福山通運":""}
+const coOf=s=>s.co===undefined?carrier("",String(s.no||"").split("・")[0]):s.co;
+const track=(co,no)=>{if(!CO[co])return "";const l=String(no||"").split(/[・,、]/).map(x=>x.replace(/\D/g,"")).filter(Boolean);
+  return l.map((d,i)=>`<a class="btn wb-tr" target="_blank" rel="noopener" data-wbt="${d}" href="${CO[co](d)}">🚚 ${co}で追跡${l.length>1?" "+(i+1):""}</a>`).join("")};
+// ファイル1つ → {no,img,pdf,pg,chk,co}
 async function read(file){
-  if(!isPdf(file)){const c=await photoCanvas(file),r=pick([],await bars(c));return {no:r.no.map(show).join("・"),chk:r.no.length&&r.n<60?1:0,img:jpeg(c,1500),pg:1}}
-  const buf=await file.arrayBuffer(),pdf=await durl(new Blob([buf],{type:"application/pdf"})),doc=await openPdf(buf);let img="",low=false;const no=[];
-  try{for(let i=1;i<=Math.min(doc.numPages,20);i++){const pg=await doc.getPage(i),lines=linesOf((await pg.getTextContent()).items);let c=null;
+  if(!isPdf(file)){const c=await photoCanvas(file),r=pick([],await bars(c));return {co:carrier("",r.no[0]),no:r.no.map(show).join("・"),chk:r.no.length&&r.n<60?1:0,img:jpeg(c,1500),pg:1}}
+  const buf=await file.arrayBuffer(),pdf=await durl(new Blob([buf],{type:"application/pdf"})),doc=await openPdf(buf);let img="",low=false,text="";const no=[];
+  try{for(let i=1;i<=Math.min(doc.numPages,20);i++){const pg=await doc.getPage(i),lines=linesOf((await pg.getTextContent()).items);let c=null;text+=lines.map(l=>l.t).join("\n")+"\n";
       if(i<=8||!lines.length)c=await draw(pg,3300);if(i===1)img=jpeg(trim(c||await draw(pg,1500)),1500);
       const r=pick(lines,c?await bars(c):[]);if(r.no.length&&r.n<60)low=true;r.no.forEach(d=>{if(!no.includes(d))no.push(d)})}
-    return {no:no.map(show).join("・"),chk:low?1:0,img,pdf,pg:doc.numPages}}
+    return {co:carrier(text,no[0]),no:no.map(show).join("・"),chk:low?1:0,img,pdf,pg:doc.numPages}}
   finally{doc.destroy()}}
 
 /* ---------- 画面 ---------- */
 const thumb=s=>{REG[s.img]=s;return `<button type="button" class="wb-th" data-wbv="${E(s.img)}" aria-label="送り状を大きく見る">${IMG[s.img]?`<img src="${IMG[s.img]}" alt="送り状">`:`<span data-wbi="${E(s.img)}">🧾</span>`}</button>`};
 function one(s){if(s.busy)return `<div class="wb" data-wbk="${E(s.k)}" data-busy="1"><span class="wb-th"><span>⏳</span></span><span class="note">送り状を読み取っています…</span></div>`;
-  return `<div class="wb" data-wbk="${E(s.k)}" data-sl="${E(JSON.stringify(s))}">${thumb(s)}<label class="wb-no">送り状No<input data-wbno inputmode="numeric" value="${E(s.no)}" placeholder="番号を入力"></label><button type="button" class="mini" data-wbrm aria-label="この送り状をはずす">×</button>${!s.no?'<span class="note wb-n">番号を読み取れませんでした。画像を見て入れてください</span>':s.chk?'<span class="note wb-n o-late">番号が合っているか、画像で確かめてください</span>':""}</div>`}
+  return `<div class="wb" data-wbk="${E(s.k)}" data-sl="${E(JSON.stringify(s))}">${thumb(s)}<label class="wb-no">送り状No<input data-wbno inputmode="numeric" value="${E(s.no)}" placeholder="番号を入力"></label><button type="button" class="mini" data-wbrm aria-label="この送り状をはずす">×</button><div class="wb-co"><select data-wbco aria-label="運送会社"><option value="">運送会社を選ぶ</option>${Object.keys(CO).map(x=>`<option ${coOf(s)===x?"selected":""}>${x}</option>`).join("")}</select><span class="wb-trs">${track(coOf(s),s.no)}</span></div>${!s.no?'<span class="note wb-n">番号を読み取れませんでした。画像を見て入れてください</span>':s.chk?'<span class="note wb-n o-late">番号が合っているか、画像で確かめてください</span>':""}</div>`}
 const box=b=>`<div class="wbs">${all(b).map(one).join("")}<label class="wb-dz"><input type="file" accept="application/pdf,.pdf,image/*" multiple hidden data-wbf>🧾 送り状PDFを${matchMedia("(hover:hover) and (pointer:fine)").matches?"ここにドラッグ（押して選ぶ）":"入れる"}</label></div>`;
 // 画面の1行から送り状を読み取る（保存用）
-const fromRow=l=>[...l.querySelectorAll(".wb[data-sl]")].map(x=>{const s=JSON.parse(x.dataset.sl),no=x.querySelector("[data-wbno]").value.trim();if(no!==s.no)delete s.chk;s.no=no;return s});
+const fromRow=l=>[...l.querySelectorAll(".wb[data-sl]")].map(x=>{const s=JSON.parse(x.dataset.sl),no=x.querySelector("[data-wbno]").value.trim();if(no!==s.no)delete s.chk;s.no=no;s.co=x.querySelector("[data-wbco]").value;return s});
 const busy=()=>!!q("#fMats .wb[data-busy]");
 // 一覧の「発送」に出す行
-const listHtml=m=>(m.batches||[]).filter(b=>all(b).length).map(b=>`<div class="wb-l"><span class="note">${b.done?"✓ ":"予定 "}${b.date?(+b.date.slice(5,7))+"/"+(+b.date.slice(8,10))+" ":""}${b.qty?E(b.qty)+"枚":""}</span>${all(b).map(s=>`<span class="wb-li">${thumb(s)}<b>${E(s.no||"番号なし")}</b></span>`).join("")}</div>`).join("");
+const listHtml=m=>(m.batches||[]).filter(b=>all(b).length).map(b=>`<div class="wb-l"><span class="note">${b.done?"✓ ":"予定 "}${b.date?(+b.date.slice(5,7))+"/"+(+b.date.slice(8,10))+" ":""}${b.qty?E(b.qty)+"枚":""}</span>${all(b).map(s=>`<span class="wb-li">${thumb(s)}<b>${E(s.no||"番号なし")}</b>${track(coOf(s),s.no)}</span>`).join("")}</div>`).join("");
 
 async function addTo(row,files){if(!on()){toast("送り状を入れるにはログインが必要です");return}
   for(const f of files){if(!isPdf(f)&&!/^image\//.test(f.type)){toast("送り状はPDF（または写真）を入れてください");continue}
@@ -86,7 +95,7 @@ async function addTo(row,files){if(!on()){toast("送り状を入れるにはロ�
     const k=Date.now().toString(36)+Math.random().toString(36).slice(2,6);row.querySelector(".wb-dz").insertAdjacentHTML("beforebegin",one({k,busy:1}));
     const el=()=>q(`#fMats .wb[data-wbk="${k}"]`);
     try{const r=await read(f),id="tmp:"+k;IMG[id]=r.img;TMP[k]={img:r.img,pdf:r.pdf||""};
-      const s={k,no:r.no,img:id,pg:r.pg,name:f.name};if(r.chk)s.chk=1;const x=el();if(x){x.outerHTML=one(s);toast(r.no?`送り状No ${r.no} を読み取りました。「保存」で全員に共有します`:"送り状を入れました。「保存」で全員に共有します")}}
+      const s={k,no:r.no,co:r.co,img:id,pg:r.pg,name:f.name};if(r.chk)s.chk=1;const x=el();if(x){x.outerHTML=one(s);toast(r.no?`送り状No ${r.no} を読み取りました。「保存」で全員に共有します`:"送り状を入れました。「保存」で全員に共有します")}}
     catch(e){console.error(e);const x=el();if(x)x.remove();toast(e&&e.name==="PasswordException"?"パスワード付きのPDFは入れられません":"この送り状を読み込めませんでした")}}}
 
 /* ---------- 保存したあと、画像とPDFをシートの「写真」タブへ送る ---------- */
@@ -122,6 +131,10 @@ async function view(s){let d=document.getElementById("oWb");if(!d){d=document.cr
   catch(e){console.error(e)}}
 document.addEventListener("click",e=>{const v=e.target.closest("[data-wbv]");if(v){const s=REG[v.dataset.wbv];if(s)view(s);return}
   const r=e.target.closest("[data-wbrm]");if(r){const w=r.closest(".wb");w.remove();toast("送り状をはずしました。「保存」で決まります")}});
+// 追跡：番号をコピーしてから、運送会社の問い合わせページを新しい画面で開く
+document.addEventListener("click",e=>{const a=e.target.closest("a[data-wbt]");if(!a||!navigator.clipboard)return;navigator.clipboard.writeText(a.dataset.wbt).then(()=>toast(`送り状No ${show(a.dataset.wbt)} をコピーしました。番号の欄が空なら貼り付けてください`),()=>{})});
+const retrack=e=>{const w=e.target.closest&&e.target.closest(".wb");if(w&&e.target.matches("[data-wbno],[data-wbco]"))w.querySelector(".wb-trs").innerHTML=track(w.querySelector("[data-wbco]").value,w.querySelector("[data-wbno]").value)};
+document.addEventListener("input",retrack);document.addEventListener("change",retrack);
 document.addEventListener("change",e=>{if(!e.target.matches||!e.target.matches("[data-wbf]"))return;const f=[...e.target.files];e.target.value="";addTo(e.target.closest(".o-bl"),f)});
 
 /* ---------- PC：発送の行へドラッグ。案件の画面のほかの所に落としても、画面がPDFに変わらないようにする ---------- */
@@ -143,10 +156,10 @@ const css=document.createElement("style");css.textContent=`
 .wb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px}
 .wb-th{font:inherit;width:58px;height:58px;padding:0;border:1px solid var(--line);border-radius:6px;background:#fff;overflow:hidden;display:grid;place-items:center;font-size:22px;cursor:pointer;flex:none}
 .wb-th img{width:100%;height:100%;object-fit:contain;display:block}
-.wb-no input{font-weight:800;font-variant-numeric:tabular-nums}.wb-n{grid-column:1/-1}
+.wb-no input{font-weight:800;font-variant-numeric:tabular-nums}.wb-n{grid-column:1/-1}.wb-co{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.wb-co select{width:auto;flex:1 1 130px;min-height:40px}.wb-trs{display:flex;gap:6px;flex-wrap:wrap}a.btn.wb-tr{width:auto;margin:0;padding:6px 12px;min-height:40px;display:inline-flex;align-items:center;box-sizing:border-box;color:var(--navy);border-color:var(--navy);white-space:nowrap}
 .wb-dz{display:flex;align-items:center;justify-content:center;flex-direction:row;min-height:38px;border:1.5px dashed var(--line);border-radius:8px;color:var(--navy);font-size:13px;font-weight:700;cursor:pointer}
 .wb-drag .wb-dz{border-color:var(--navy);min-height:54px}.wb-over .wb-dz{border-style:solid;background:var(--kraft-soft)}
-.wb-l{display:flex;flex-direction:column;gap:4px;margin-top:4px}.wb-li{display:flex;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}.wb-li .wb-th{width:44px;height:44px}
+.wb-l{display:flex;flex-direction:column;gap:4px;margin-top:4px}.wb-li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}.wb-li .wb-th{width:44px;height:44px}
 .wb-big{text-align:center}.wb-big img,.wb-big canvas{max-width:100%;height:auto;display:block;margin:0 auto 10px}
 a.wb-open.btn{display:inline-flex;box-sizing:border-box;padding:4px 14px;vertical-align:middle;align-items:center;text-decoration:none}a.wb-open.btn[hidden]{display:none}`;
 document.head.appendChild(css);
